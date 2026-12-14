@@ -44,12 +44,19 @@ ACCENT = (13, 71, 161)
 LIGHT = (241, 243, 245)
 
 METHOD_NOTE = (
-    "PhishScan classifies a URL from its text alone (length, characters, "
+    "PhishScan first classifies a URL from its text (length, characters, "
     "domain shape, keywords and similar lexical features) with a "
-    "RandomForest model. It never opens or visits the website. A verdict is "
-    "a statistical estimate, not proof: treat 'Phishing' as a strong warning "
-    "and 'Legitimate' as 'no lexical warning signs found'."
+    "RandomForest model. Then it checks the URL step by step: HTTP or HTTPS, "
+    "whether it imitates one of the most popular sites, the public phishing "
+    "lists OpenPhish and Phishing.Database, DNS, who owns the IP address and "
+    "when the domain was registered (RDAP), and the server's HTTPS "
+    "certificate. It never opens the page itself. A URL on a phishing list "
+    "or imitating a famous site is reported as Phishing even if the model "
+    "said Legitimate. A verdict is an estimate, not proof."
 )
+
+CHECK_LABELS = {"ok": ("OK", GREEN), "info": ("INFO", ACCENT), "warn": ("WARNING", (176, 110, 0)),
+                "bad": ("DANGER", RED), "skipped": ("SKIPPED", MUTED)}
 
 
 # ------------------------------------------------------------------ report
@@ -206,6 +213,21 @@ def write_pdf(report: dict, path: Path) -> None:
         pdf.font(14, bold=True, color=color)
         pdf.cell(0, 8, pdf.txt(f"{r['verdict'].upper()}   ({r['confidence']}% confidence)"),
                  new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+        if r.get("decided_by"):
+            pdf.para(f"Decided by the checks: {r['decided_by']} (the model alone said "
+                     f"{r['model_verdict']}, {r['model_confidence']}%).", size=9.5, color=MUTED)
+
+        if r.get("checks"):
+            pdf.font(10, bold=True)
+            pdf.cell(0, 6, "Step-by-step checks", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            for c in r["checks"]:
+                label, col = CHECK_LABELS[c["status"]]
+                pdf.font(9.5, bold=True, color=col)
+                pdf.cell(0, 5.2, pdf.txt(f"{c['step']}. {c['name']}  -  {label}"),
+                         new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+                pdf.para(f"     {c['finding']}", size=9.5)
+            pdf.ln(2)
 
         pdf.font(10, bold=True)
         pdf.cell(0, 6, "Red flags", new_x=XPos.LMARGIN, new_y=YPos.NEXT)

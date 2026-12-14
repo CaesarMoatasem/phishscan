@@ -156,3 +156,48 @@ def test_windows_block_gives_short_message(monkeypatch, capsys):
         assert False, "should have raised"
     except ImportError:
         pass
+
+
+def test_lookalike_domains():
+    from phishscan import lookalike
+    if not lookalike.TOP_DOMAINS_PATH.exists():
+        return  # needs data/top_domains.csv (phishscan download)
+    kind = lambda u: (lookalike.check(u) or {}).get("kind")
+    assert kind("https://www.ydoutube.com") == "typo"
+    assert kind("http://amaz0n.com/login") == "homoglyph"
+    assert kind("rnicrosoft.com") == "homoglyph"
+    assert kind("youtube.xyz") == "new ending"
+    assert kind("http://paypal-secure-login.verify-account.com/update") == "brand"
+    for real in ("https://www.youtube.com", "https://github.com/login", "google.de",
+                 "https://en.wikipedia.org/wiki/Phishing", "http://192.168.1.1/"):
+        assert lookalike.check(real) is None, real
+
+
+def test_http_vs_https_check():
+    from phishscan.investigate import check_scheme
+    assert check_scheme("https://example.com")["status"] == "ok"
+    assert check_scheme("http://example.com/news")["status"] == "warn"
+    assert check_scheme("http://example.com/login")["status"] == "bad"
+    assert check_scheme("example.com")["status"] == "info"
+
+
+def test_checks_overrule_model_for_lookalike(monkeypatch):
+    from phishscan import predict
+    if not predict.lookalike_available():
+        return
+    monkeypatch.setattr(predict, "predict_url", lambda m, u: {
+        "url": u, "verdict": "Legitimate", "is_legit": True, "confidence": 92.7,
+        "red_flags": [], "features": {}})
+    r = predict.scan_url(None, "https://www.ydoutube.com", online=False)
+    assert r["verdict"] == "Phishing" and not r["is_legit"]
+    assert r["model_verdict"] == "Legitimate" and r["decided_by"] == "imitates a famous website"
+    assert [c["step"] for c in r["checks"]] == [1, 2, 3, 4, 5, 6, 7]
+    assert all(c["status"] == "skipped" for c in r["checks"][2:])  # offline
+
+
+def test_disguised_brand_inside_domain():
+    from phishscan import lookalike
+    if not lookalike.TOP_DOMAINS_PATH.exists():
+        return
+    hit = lookalike.check("http://amaz0n-account-update.com/signin")
+    assert hit and hit["kind"] == "homoglyph" and hit["of"] == "amazon.com"

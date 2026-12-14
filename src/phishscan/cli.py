@@ -37,6 +37,7 @@ Exit codes when checking URLs: 0 = all legitimate, 1 = phishing found,
 import argparse
 import os
 import sys
+import textwrap
 import threading
 import webbrowser
 
@@ -64,6 +65,9 @@ AI analysis options (terminal and website):
   --ai claude     use Anthropic's Claude API (sends the URLs to Anthropic)
   --model NAME    which model, e.g. gemma4:12b  (see: phishscan models)
   --no-ai         no AI analysis at all
+  --offline       skip the online checks (DNS, IP owner, domain age,
+                  certificate, phishing lists); only the model and the
+                  lookalike check run
 
 Other options when checking URLs:
   --no-report     don't save the PDF / JSON report
@@ -97,6 +101,10 @@ def _c(text: str, code: str) -> str:
 
 
 # --------------------------------------------------------------- commands
+CHECK_MARKS = {"ok": ("[ok]", "32"), "info": ("[i] ", "36"), "warn": ("[!] ", "33"),
+               "bad": ("[X] ", "1;31"), "skipped": ("[-] ", "2")}
+
+
 def print_result(r: dict) -> None:
     print()
     print(f"  URL:        {r['url']}")
@@ -104,7 +112,18 @@ def print_result(r: dict) -> None:
         print(f"  Verdict:    {_c('LEGITIMATE', '1;32')}  ({r['confidence']}% confidence)")
     else:
         print(f"  Verdict:    {_c('PHISHING', '1;31')}  ({r['confidence']}% confidence)")
-    if r["red_flags"]:
+    if r.get("decided_by"):
+        print(_c(f"              decided by the checks: {r['decided_by']} "
+                 f"(the model alone said {r['model_verdict']}, {r['model_confidence']}%)", "33"))
+    checks = r.get("checks")
+    if checks:
+        print("  Checks:")
+        for c in checks:
+            mark, color = CHECK_MARKS[c["status"]]
+            print(f"    {c['step']}. {_c(mark, color)} {_c(c['name'], '1')}")
+            for line in textwrap.wrap(c["finding"], 66):
+                print(f"         {line}")
+    elif r["red_flags"]:
         print("  Red flags:")
         for flag in r["red_flags"]:
             print(f"    {_c('!', '33')} {flag}")
@@ -147,10 +166,10 @@ def run_ai_live(results: list, provider: str = None, model: str = None) -> dict:
 
 
 def cmd_check(urls: list, use_ai: bool = True, save: bool = True,
-              provider: str = None, model: str = None) -> int:
+              provider: str = None, model: str = None, online: bool = True) -> int:
     from datetime import datetime
 
-    from phishscan.predict import ModelNotFoundError, load_model, predict_url
+    from phishscan.predict import ModelNotFoundError, load_model, scan_url
 
     print(_c("Loading model...", "2"), flush=True)
     try:
@@ -160,9 +179,13 @@ def cmd_check(urls: list, use_ai: bool = True, save: bool = True,
         return 2
 
     scanned_at = datetime.now()
-    results = [predict_url(classifier, url) for url in urls]
-    for r in results:
-        print_result(r)
+    if online:
+        print(_c("Checking each URL step by step (DNS, IP owner, domain age, "
+                 "certificate, phishing lists)...", "2"), flush=True)
+    results = []
+    for url in urls:
+        results.append(scan_url(classifier, url, online=online))
+        print_result(results[-1])
 
     ai = run_ai_live(results, provider, model) if use_ai else None
 
@@ -211,11 +234,12 @@ def cmd_models() -> int:
 
 
 def cmd_web(port: int, open_browser: bool, use_ai: bool = True,
-            provider: str = None, model: str = None) -> int:
+            provider: str = None, model: str = None, online: bool = True) -> int:
     print(_c("Loading model...", "2"), flush=True)
     from phishscan.app import app  # loads the model; exits if missing
 
     app.config["AI_DEFAULT"] = "off" if not use_ai else f"{provider or ''}:{model or ''}"
+    app.config["ONLINE_CHECKS"] = online
     url = f"http://127.0.0.1:{port}"
     print(f"\n  PhishScan is running at {_c(url, '1;36')}")
     print("  Press Ctrl+C to stop.\n")
@@ -290,6 +314,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--ai", choices=("ollama", "claude"))
     p.add_argument("--model")
     p.add_argument("--no-ai", action="store_true")
+    p.add_argument("--offline", action="store_true")
     p.add_argument("--no-report", action="store_true")
     p.add_argument("--port", type=int, default=5000)
     p.add_argument("--no-browser", action="store_true")
@@ -363,9 +388,9 @@ def _main(argv=None) -> int:
                   "to start it.", file=sys.stderr)
             return 2
         return cmd_check(args.urls, use_ai=not args.no_ai, save=not args.no_report,
-                         provider=args.ai, model=args.model)
+                         provider=args.ai, model=args.model, online=not args.offline)
     return cmd_web(args.port, not args.no_browser, use_ai=not args.no_ai,
-                   provider=args.ai, model=args.model)
+                   provider=args.ai, model=args.model, online=not args.offline)
 
 
 if __name__ == "__main__":

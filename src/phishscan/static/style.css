@@ -241,6 +241,49 @@ button:disabled { opacity: 0.6; cursor: default; }
   color: var(--text);
 }
 
+.verdict__why {
+  font-size: 13px;
+  color: var(--amber);
+  margin: -6px 0 14px;
+}
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.check {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+
+.check b { color: #EDF2F7; font-weight: 600; }
+
+.check__mark {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
+.check--ok .check__mark { color: var(--safe); background: var(--safe-bg); }
+.check--info .check__mark { color: #7FB2FF; background: rgba(127, 178, 255, 0.1); }
+.check--warn .check__mark { color: var(--amber); background: rgba(245, 166, 35, 0.1); }
+.check--bad .check__mark { color: var(--danger); background: var(--danger-bg); }
+.check--skipped .check__mark { color: var(--text-dim); background: rgba(98, 114, 138, 0.12); }
+.check--skipped { color: var(--text-dim); }
+
 .flags--none {
   font-size: 14px;
   color: var(--text-dim);

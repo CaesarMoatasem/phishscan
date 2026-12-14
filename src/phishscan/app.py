@@ -30,12 +30,13 @@ import json
 import queue
 import re
 import threading
+import time
 from datetime import datetime
 
 from flask import Flask, Response, abort, render_template, request, send_from_directory
 
 from phishscan.config import JSON_DIR, PDF_DIR
-from phishscan.predict import ModelNotFoundError, load_model, predict_url
+from phishscan.predict import ModelNotFoundError, load_model, scan_url
 
 app = Flask(__name__)
 
@@ -47,6 +48,22 @@ except ModelNotFoundError as e:
 # Marks the final line of a /report stream (never appears in normal text).
 END_MARKER = "\x1e"
 REPORT_FILE = re.compile(r"^scan_[0-9_-]+\.(pdf|json)$")
+
+# Recent scans, so "Generate PDF report" reuses the checks just shown
+# instead of running them again.
+_recent = {}
+
+
+def scan(url: str) -> dict:
+    online = app.config.get("ONLINE_CHECKS", True)
+    hit = _recent.get((url, online))
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    result = scan_url(model, url, online=online)
+    if len(_recent) > 50:
+        _recent.clear()
+    _recent[(url, online)] = (time.time(), result)
+    return result
 
 
 def ai_choices():
@@ -97,7 +114,7 @@ def index():
     if request.method == "POST":
         url = request.form.get("url", "").strip()
         if url:
-            result = predict_url(model, url)
+            result = scan(url)
             ai_options, ai_selected = ai_choices()
 
     return render_template("index.html", result=result,
@@ -113,7 +130,7 @@ def report():
     use_ai = choice != "off"
     provider, _, ai_model = choice.partition(":")
     scanned_at = datetime.now()
-    result = predict_url(model, url)
+    result = scan(url)
 
     def generate():
         ai = None

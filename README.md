@@ -2,9 +2,31 @@
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-A small Flask web app that checks whether a URL looks like phishing,
-using a machine learning model trained on lexical (string-based)
-URL features.
+A small Flask web app and command-line tool that checks whether a URL
+is phishing: a machine learning model trained on lexical (string-based)
+URL features, followed by step-by-step checks of the real domain, which
+a local AI (Ollama) or Claude explains in plain words.
+
+## Step-by-step checks
+
+After the model's verdict, every URL goes through these checks. None of
+them opens the page itself:
+
+| # | Check | What it finds |
+|---|---|---|
+| 1 | HTTP or HTTPS | HTTP isn't encrypted (anyone on the network can read a typed password); HTTPS is, but a padlock doesn't prove the site is honest |
+| 2 | Famous site or lookalike | a top site, or an imitation of one: `ydoutube.com`, `amaz0n.com`, `youtube.xyz`, `paypal-login.example.com` |
+| 3 | Known phishing lists | [OpenPhish](https://openphish.com) and [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database), downloaded and cached in `data/blocklists/` |
+| 4 | Domain exists (DNS) | whether the name leads to a server, and its IP address |
+| 5 | IP owner | which network runs that IP (RDAP) |
+| 6 | Domain age | when the domain was registered (RDAP); brand-new domains are a classic phishing sign |
+| 7 | HTTPS certificate | whether the server's certificate is valid for that name |
+
+A URL on a phishing list, or imitating a famous site, is reported as
+**Phishing** even when the model said Legitimate (the model's own answer
+is kept in the report). Checks 3-7 go online: the domain is looked up in
+DNS and on rdap.org, and the server is asked for its certificate. Use
+`--offline` to skip them.
 
 ## How it works
 
@@ -88,6 +110,7 @@ folder, in any new PowerShell window:
 phishscan                                   # start the website and open the browser
 phishscan https://www.google.com            # check a URL in the terminal
 phishscan https://www.google.com --no-ai    # ...without the AI analysis
+phishscan https://www.google.com --offline  # ...without the online checks
 phishscan models                            # AI models you can choose
 phishscan reports                           # open the reports folder
 phishscan train                             # retrain the model
@@ -247,6 +270,8 @@ phishing_url_detector/
 │       ├── config.py             # central paths (data/, models/, reports/)
 │       ├── cli.py                # the `phishscan` command
 │       ├── predict.py            # loads the model, classifies a URL
+│       ├── investigate.py        # step-by-step checks (DNS, RDAP, certificate, lists)
+│       ├── lookalike.py          # catches imitations of famous domains
 │       ├── report_log.py         # saves run output to reports/logs/
 │       ├── report.py             # scan reports: reports/pdf/ + reports/json/
 │       ├── ai_analysis.py        # live AI analysis (Ollama or Claude)

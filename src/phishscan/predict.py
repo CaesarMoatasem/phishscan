@@ -96,3 +96,35 @@ def predict_url(model, url: str) -> dict:
         # The measured values behind the verdict, for reports.
         "features": {k: round(float(v), 4) for k, v in feat_dict.items()},
     }
+
+
+# Confidence shown when a check, not the model, decides the verdict.
+CHECK_CONFIDENCE = {"listed on a public phishing list": 99.0,
+                    "imitates a famous website": 95.0}
+
+
+def scan_url(model, url: str, online: bool = True) -> dict:
+    """predict_url() plus the step-by-step checks in investigate.py.
+
+    A URL on a phishing list or imitating a famous site is Phishing even if
+    the model said Legitimate; the model's own answer stays in
+    model_verdict / model_confidence, and decided_by says why.
+    """
+    from phishscan.investigate import investigate, summarize
+
+    r = predict_url(model, url)
+    r["checks"] = investigate(r["url"], online=online)
+    decides, reason, flags = summarize(r["checks"])
+    r["red_flags"] = flags + [f for f in r["red_flags"] if f not in flags]
+    r["model_verdict"], r["model_confidence"] = r["verdict"], r["confidence"]
+    r["decided_by"] = None
+    if decides and r["is_legit"]:
+        r.update(verdict="Phishing", is_legit=False,
+                 confidence=CHECK_CONFIDENCE[reason], decided_by=reason)
+    return r
+
+
+def lookalike_available() -> bool:
+    """True when data/top_domains.csv is there for the famous-site check."""
+    from phishscan.config import TOP_DOMAINS_PATH
+    return TOP_DOMAINS_PATH.exists()
