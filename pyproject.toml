@@ -1,0 +1,39 @@
+# Copyright 2026 Moatasem Morsy
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phishing-detector"
+version = "0.1.0"
+description = "Phishing URL detector using lexical URL features and machine learning, with a Flask web UI."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Moatasem Morsy" }]
+requires-python = ">=3.9"
+dependencies = [
+    "flask",
+    "scikit-learn",
+    "pandas",
+    "xgboost",
+    "lightgbm",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/CaesarMoatasem/Phishing_URL_Detector_using_Machine_Learning"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+phishing_detector = ["templates/*.html", "static/*.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,16 +1,42 @@
+# Copyright 2026 Moatasem Morsy
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """
-The Live Website: http://127.0.0.1:5000
+app.py
+
+Flask web UI. Run with:  python -m phishing_detector.app
+The live website: http://127.0.0.1:5000
 """
 import pickle
-import os
+
 import pandas as pd
 from flask import Flask, render_template, request
 
-from feature_extraction import extract_features, extract_features_dict, FEATURE_NAMES
+from phishing_detector.config import MODEL_PATH
+from phishing_detector.feature_extraction import (
+    FEATURE_NAMES,
+    extract_features,
+    extract_features_dict,
+)
 
 app = Flask(__name__)
 
-MODEL_PATH = os.path.join(os.path.dirname(__file__), "model.pkl")
+if not MODEL_PATH.exists():
+    raise SystemExit(
+        f"Model not found at {MODEL_PATH}.\n"
+        "Train it first:  python -m phishing_detector.train_model"
+    )
 
 with open(MODEL_PATH, "rb") as f:
     model = pickle.load(f)

@@ -1,8 +1,23 @@
+# Copyright 2026 Moatasem Morsy
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """
 train_model.py
 
 Trains a RandomForest classifier on lexical URL features and
-saves it to model.pkl for app.py to load.
+saves it to models/model.pkl for app.py to load.
+Run with:  python -m phishing_detector.train_model
 
 Dataset
 -------
@@ -24,7 +39,6 @@ If data/raw_urls.csv is missing, training falls back to CURATED_URLS
 only (small, but keeps the pipeline runnable out of the box).
 """
 
-import os
 import pickle
 
 import pandas as pd
@@ -32,11 +46,9 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
 from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
 
-from feature_extraction import extract_features, FEATURE_NAMES
-
-BASE_DIR = os.path.dirname(__file__)
-RAW_DATASET_PATH = os.path.join(BASE_DIR, "data", "raw_urls.csv")
-TOP_DOMAINS_PATH = os.path.join(BASE_DIR, "data", "top_domains.csv")
+from phishing_detector.config import MODEL_PATH, MODELS_DIR, TOP_DOMAINS_PATH
+from phishing_detector.config import RAW_URLS_PATH as RAW_DATASET_PATH
+from phishing_detector.feature_extraction import extract_features, FEATURE_NAMES
 
 # ---- Hand-verified real examples (label: 1 = legitimate, 0 = phishing) ----
 # Small on its own, but scheme-ful, so it's the only source of genuine
@@ -121,9 +133,10 @@ def load_dataset() -> pd.DataFrame:
     """Return a DataFrame with columns [url, label] (label: 1=legit, 0=phishing)."""
     curated_df = pd.DataFrame(CURATED_URLS, columns=["url", "label"])
 
-    if not os.path.exists(RAW_DATASET_PATH):
+    if not RAW_DATASET_PATH.exists():
         print(f"NOTE: {RAW_DATASET_PATH} not found - training on {len(curated_df)} "
-              "curated URLs only. Run download_dataset.py to fetch the full dataset.")
+              "curated URLs only. Run `python -m phishing_detector.download_dataset` "
+              "to fetch the full dataset.")
         return curated_df
 
     raw_df = pd.read_csv(RAW_DATASET_PATH)
@@ -133,7 +146,7 @@ def load_dataset() -> pd.DataFrame:
 
     frames = [raw_df]
 
-    if os.path.exists(TOP_DOMAINS_PATH):
+    if TOP_DOMAINS_PATH.exists():
         # Real top-ranked domains (bare, no path) — supplements raw_df,
         # which (being a general web crawl) under-represents what a
         # well-known site's plain homepage URL looks like.
@@ -143,7 +156,8 @@ def load_dataset() -> pd.DataFrame:
         frames.append(top_df)
     else:
         print(f"NOTE: {TOP_DOMAINS_PATH} not found - skipping top-domains "
-              "supplement. Run download_dataset.py to fetch it.")
+              "supplement. Run `python -m phishing_detector.download_dataset` "
+              "to fetch it.")
 
     frames.append(curated_df)
 
@@ -200,9 +214,10 @@ def main():
     for name, importance in importances:
         print(f"  {name:28s} {importance:.4f}")
 
-    with open(os.path.join(BASE_DIR, "model.pkl"), "wb") as f:
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    with open(MODEL_PATH, "wb") as f:
         pickle.dump(model, f)
-    print("\nSaved trained model to model.pkl")
+    print(f"\nSaved trained model to {MODEL_PATH}")
 
 
 if __name__ == "__main__":

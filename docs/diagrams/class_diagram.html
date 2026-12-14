@@ -1,0 +1,61 @@
+<!--
+  Copyright 2026 Moatasem Morsy
+  Licensed under the Apache License, Version 2.0. See LICENSE in the project root.
+-->
+<h2 class="sr-only">Class diagram showing FeatureExtractor, PhishingClassifier, ModelTrainer, RedFlagAnalyzer, ScannerApp and PredictionResult, and how they depend on each other</h2>
+<div id="cd"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const themeMode = document.documentElement.dataset.mode;
+const dark = themeMode ? themeMode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: '"anthropic-sans", sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '13px',
+    fontFamily: '"anthropic-sans", sans-serif',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+  },
+});
+const { svg } = await mermaid.render('cd-svg', `classDiagram
+  class FeatureExtractor {
+    +extract_features(url) list
+    +extract_features_dict(url) dict
+  }
+  class PhishingClassifier {
+    -model
+    +predict(features) int
+    +predict_proba(features) list
+  }
+  class ModelTrainer {
+    +train() PhishingClassifier
+    +save_model(path)
+  }
+  class RedFlagAnalyzer {
+    +get_red_flags(features) list
+  }
+  class ScannerApp {
+    -extractor
+    -classifier
+    -analyzer
+    +index() Response
+    +handle_scan(url) PredictionResult
+  }
+  class PredictionResult {
+    +url str
+    +verdict str
+    +confidence float
+    +red_flags list
+  }
+  ScannerApp --> FeatureExtractor : uses
+  ScannerApp --> PhishingClassifier : uses
+  ScannerApp --> RedFlagAnalyzer : uses
+  ScannerApp ..> PredictionResult : creates
+  ModelTrainer --> FeatureExtractor : uses
+  ModelTrainer ..> PhishingClassifier : trains`);
+document.getElementById('cd').innerHTML = svg;
+</script>

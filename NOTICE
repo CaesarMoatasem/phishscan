@@ -1,0 +1,15 @@
+Phishing URL Detector using Machine Learning
+Copyright 2026 Moatasem Morsy
+
+This product is licensed under the Apache License, Version 2.0
+(see the LICENSE file).
+
+Third-party data (downloaded at runtime, NOT redistributed in this repository):
+
+- Malicious/benign URL dataset from
+  https://github.com/faizann24/Using-machine-learning-to-detect-malicious-URLs
+  Subject to the terms of its original authors.
+
+- Majestic Million top-domains list from
+  https://majestic.com/reports/majestic-million
+  Licensed by Majestic under Creative Commons Attribution 3.0 (CC BY 3.0).

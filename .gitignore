@@ -1,0 +1,76 @@
+# ---------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+pip-wheel-metadata/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing / coverage / tooling caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ---------------------------------------------------------------
+# Project: data, models and generated outputs
+# ---------------------------------------------------------------
+# Datasets are downloaded by `python -m phishing_detector.download_dataset`
+data/*
+!data/.gitkeep
+
+# Trained models are large (hundreds of MB) - regenerate with train_model
+models/*
+!models/.gitkeep
+*.pkl
+*.joblib
+
+# Local backups / archives
+archive/
+*.zip
+*.7z
+*.rar
+
+# Logs (curated logs live in reports/logs and are kept)
+*.log
+!reports/logs/*.log
+
+# ---------------------------------------------------------------
+# Secrets / local config
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ---------------------------------------------------------------
+# Editors & OS
+# ---------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code local settings
+.claude/settings.local.json

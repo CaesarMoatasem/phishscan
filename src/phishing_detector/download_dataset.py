@@ -1,15 +1,35 @@
+# Copyright 2026 Moatasem Morsy
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """
+download_dataset.py
+
+Fetches the two public training datasets into data/:
 
 1. data/raw_urls.csv - ~420k URLs labeled "good"/"bad" from
    https://github.com/faizann24/Using-machine-learning-to-detect-malicious-URLs
-   
+
 2. data/top_domains.csv - the top ~52k domains from the Majestic Million
    (https://majestic.com/reports/majestic-million)
 
+Run with:  python -m phishing_detector.download_dataset
 """
 
 import os
 import urllib.request
+
+from phishing_detector.config import DATA_DIR, RAW_URLS_PATH, TOP_DOMAINS_PATH
 
 RAW_URLS_URL = (    
     "https://raw.githubusercontent.com/faizann24/"
@@ -19,11 +39,6 @@ MAJESTIC_URL = "https://downloads.majestic.com/majestic_million.csv"
 # The full Majestic Million is ~80MB; we only need the top (most popular,
 # most trustworthy) rows, so fetch a byte-range instead of the whole file.
 MAJESTIC_RANGE_BYTES = 4_000_000
-
-BASE_DIR = os.path.dirname(__file__)
-DATA_DIR = os.path.join(BASE_DIR, "data")
-RAW_URLS_PATH = os.path.join(DATA_DIR, "raw_urls.csv")
-TOP_DOMAINS_PATH = os.path.join(DATA_DIR, "top_domains.csv")
 
 
 def download_raw_urls():

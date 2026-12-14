@@ -1,3 +1,17 @@
+# Copyright 2026 Moatasem Morsy
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """
 compare_models.py
 
@@ -5,8 +19,8 @@ Compares several classifiers (RandomForest, XGBoost, LightGBM, SVM) on the
 same lexical URL features and the same train/test split, so their metrics
 are directly comparable.
 
-This script does NOT touch model.pkl or app.py - it's purely for evaluation/
-reporting. Run it with:  python compare_models.py
+This script does NOT touch models/model.pkl or app.py - it's purely for
+evaluation/reporting. Run it with:  python -m phishing_detector.compare_models
 """
 
 import matplotlib
@@ -30,8 +44,9 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from xgboost import XGBClassifier
 
-from feature_extraction import FEATURE_NAMES, extract_features
-from train_model import load_dataset
+from phishing_detector.config import FIGURES_DIR, ROC_CURVES_PATH
+from phishing_detector.feature_extraction import FEATURE_NAMES, extract_features
+from phishing_detector.train_model import load_dataset
 
 RANDOM_STATE = 42
 
@@ -196,9 +211,9 @@ def main():
     plt.title("ROC Curves - Phishing URL Detection Models")
     plt.legend(loc="lower right")
     plt.tight_layout()
-    roc_path = "roc_curves.png"
-    plt.savefig(roc_path, dpi=150)
-    print(f"\nSaved ROC curve plot to {roc_path}")
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    plt.savefig(ROC_CURVES_PATH, dpi=150)
+    print(f"\nSaved ROC curve plot to {ROC_CURVES_PATH}")
 
 
 if __name__ == "__main__":
