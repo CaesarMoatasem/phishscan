@@ -1,4 +1,4 @@
-# URL Threat Scanner — Phishing URL Detector
+# PhishScan — Phishing URL Detector
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -8,7 +8,7 @@ URL features.
 
 ## How it works
 
-All source code lives in the `phishing_detector` package under `src/`.
+All source code lives in the `phishscan` package under `src/`.
 
 1. `feature_extraction.py` — pulls ~20 features straight out of the
    URL string itself (length, entropy, digit ratio, path depth, IP
@@ -92,9 +92,9 @@ python -m venv .venv
 .venv\Scripts\activate             # Windows  (Linux/macOS: source .venv/bin/activate)
 pip install -e ".[dev]"            # installs the package + dependencies + pytest
 
-python -m phishing_detector.download_dataset   # fetches data/*.csv (~25MB)
-python -m phishing_detector.train_model        # trains models/model.pkl
-python -m phishing_detector.app                # starts the server
+python -m phishscan.download_dataset   # fetches data/*.csv (~25MB)
+python -m phishscan.train_model        # trains models/model.pkl
+python -m phishscan.app                # starts the server
 ```
 
 Then open **http://127.0.0.1:5000** in your browser.
@@ -117,7 +117,7 @@ hold-out accuracy ~92%, 3-fold cross-validation ~92% (± 0.1%).
 ```
 phishing_url_detector/
 ├── src/
-│   └── phishing_detector/        # all source code (Python package)
+│   └── phishscan/        # all source code (Python package)
 │       ├── __init__.py
 │       ├── config.py             # central paths (data/, models/, reports/)
 │       ├── cli.py                # the `phishscan` command

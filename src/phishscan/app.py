@@ -15,12 +15,12 @@
 """
 app.py
 
-Flask web UI. Run with:  phishscan   (or: python -m phishing_detector.app)
+Flask web UI. Run with:  phishscan   (or: python -m phishscan.app)
 The live website: http://127.0.0.1:5000
 """
 from flask import Flask, render_template, request
 
-from phishing_detector.predict import ModelNotFoundError, load_model, predict_url
+from phishscan.predict import ModelNotFoundError, load_model, predict_url
 
 app = Flask(__name__)
 

@@ -32,7 +32,7 @@ htmlcov/
 # ---------------------------------------------------------------
 # Project: data, models and generated outputs
 # ---------------------------------------------------------------
-# Datasets are downloaded by `python -m phishing_detector.download_dataset`
+# Datasets are downloaded by `python -m phishscan.download_dataset`
 data/*
 !data/.gitkeep
 

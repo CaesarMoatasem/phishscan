@@ -23,13 +23,13 @@ Fetches the two public training datasets into data/:
 2. data/top_domains.csv - the top ~52k domains from the Majestic Million
    (https://majestic.com/reports/majestic-million)
 
-Run with:  python -m phishing_detector.download_dataset
+Run with:  python -m phishscan.download_dataset
 """
 
 import os
 import urllib.request
 
-from phishing_detector.config import DATA_DIR, RAW_URLS_PATH, TOP_DOMAINS_PATH
+from phishscan.config import DATA_DIR, RAW_URLS_PATH, TOP_DOMAINS_PATH
 
 RAW_URLS_URL = (    
     "https://raw.githubusercontent.com/faizann24/"

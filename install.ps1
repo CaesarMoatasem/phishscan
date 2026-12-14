@@ -14,7 +14,7 @@
 
 <#
 .SYNOPSIS
-    One-command installer for the Phishing URL Detector.
+    One-command installer for PhishScan.
 
 .DESCRIPTION
     Creates the .venv virtual environment, installs the project and its
@@ -59,8 +59,8 @@ $VenvDir     = Join-Path $Root ".venv"
 $VenvPython  = Join-Path $VenvDir "Scripts\python.exe"
 $ModelPath   = Join-Path $Root "models\model.pkl"
 $RawDataPath = Join-Path $Root "data\raw_urls.csv"
-$StartMarker = "# >>> phishing-url-detector >>>"
-$EndMarker   = "# <<< phishing-url-detector <<<"
+$StartMarker = "# >>> phishscan >>>"
+$EndMarker   = "# <<< phishscan <<<"
 
 # Profiles for both Windows PowerShell 5.1 and PowerShell 7, so the
 # command works in whichever one you open.
@@ -126,7 +126,7 @@ if ($Uninstall) {
 }
 
 # ------------------------------------------------------------------ install
-Write-Host "Phishing URL Detector - installer" -ForegroundColor Green
+Write-Host "PhishScan - installer" -ForegroundColor Green
 Write-Host "Project folder: $Root"
 
 # 1. Virtual environment
@@ -167,23 +167,23 @@ if ($SkipTraining) {
         Write-Step "Datasets already in data\ - skipping download"
     } else {
         Write-Step "Downloading the training datasets"
-        Invoke-Checked $VenvPython @("-m", "phishing_detector", "download")
+        Invoke-Checked $VenvPython @("-m", "phishscan", "download")
     }
     if (Test-Path $ModelPath) {
         Write-Step "Model already trained (models\model.pkl) - skipping"
     } else {
         Write-Step "Training the model (takes a few minutes)"
-        Invoke-Checked $VenvPython @("-m", "phishing_detector", "train")
+        Invoke-Checked $VenvPython @("-m", "phishscan", "train")
     }
 }
 
 # 5. The one-word command
 Write-Step "Adding the '$CommandName' command to your PowerShell profile"
 $escapedPython = $VenvPython.Replace("'", "''")
-$functionBody  = "& '$escapedPython' -m phishing_detector @args"
+$functionBody  = "& '$escapedPython' -m phishscan @args"
 $block = @(
     $StartMarker,
-    "# Added by install.ps1 (Phishing URL Detector). Remove with: install.ps1 -Uninstall",
+    "# Added by install.ps1 (PhishScan). Remove with: install.ps1 -Uninstall",
     "function $CommandName { $functionBody }",
     $EndMarker
 ) -join "`r`n"

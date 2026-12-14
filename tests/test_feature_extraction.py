@@ -14,7 +14,7 @@
 
 """Basic sanity tests for the lexical feature extractor."""
 
-from phishing_detector.feature_extraction import (
+from phishscan.feature_extraction import (
     FEATURE_NAMES,
     extract_features,
     extract_features_dict,

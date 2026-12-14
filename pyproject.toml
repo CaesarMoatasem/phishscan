@@ -6,7 +6,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "phishing-detector"
+name = "phishscan"
 version = "0.1.0"
 description = "Phishing URL detector using lexical URL features and machine learning, with a Flask web UI."
 readme = "README.md"
@@ -24,19 +24,19 @@ dependencies = [
 ]
 
 [project.scripts]
-phishscan = "phishing_detector.cli:main"
+phishscan = "phishscan.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest"]
 
 [project.urls]
-Repository = "https://github.com/CaesarMoatasem/Phishing_URL_Detector_using_Machine_Learning"
+Repository = "https://github.com/CaesarMoatasem/phishscan"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-phishing_detector = ["templates/*.html", "static/*.css"]
+phishscan = ["templates/*.html", "static/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

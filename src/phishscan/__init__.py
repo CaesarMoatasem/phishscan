@@ -12,6 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Phishing URL Detector: a lexical-feature ML classifier with a Flask UI."""
+"""PhishScan: phishing URL detection with a lexical-feature ML classifier and a Flask UI."""
 
 __version__ = "0.1.0"

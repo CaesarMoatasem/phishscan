@@ -20,7 +20,7 @@ same lexical URL features and the same train/test split, so their metrics
 are directly comparable.
 
 This script does NOT touch models/model.pkl or app.py - it's purely for
-evaluation/reporting. Run it with:  python -m phishing_detector.compare_models
+evaluation/reporting. Run it with:  python -m phishscan.compare_models
 """
 
 import matplotlib
@@ -44,9 +44,9 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from xgboost import XGBClassifier
 
-from phishing_detector.config import FIGURES_DIR, ROC_CURVES_PATH
-from phishing_detector.feature_extraction import FEATURE_NAMES, extract_features
-from phishing_detector.train_model import load_dataset
+from phishscan.config import FIGURES_DIR, ROC_CURVES_PATH
+from phishscan.feature_extraction import FEATURE_NAMES, extract_features
+from phishscan.train_model import load_dataset
 
 RANDOM_STATE = 42
 

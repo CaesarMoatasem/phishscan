@@ -34,12 +34,12 @@ import sys
 import threading
 import webbrowser
 
-from phishing_detector import __version__
+from phishscan import __version__
 
 COMMANDS = {"web", "train", "download", "compare", "help"}
 
 USAGE = """\
-phishscan - Phishing URL Detector
+PhishScan - phishing URL detection
 
 Usage:
   phishscan                    start the website and open it in your browser
@@ -77,7 +77,7 @@ def _c(text: str, code: str) -> str:
 
 # --------------------------------------------------------------- commands
 def cmd_check(urls: list) -> int:
-    from phishing_detector.predict import ModelNotFoundError, load_model, predict_url
+    from phishscan.predict import ModelNotFoundError, load_model, predict_url
 
     print(_c("Loading model...", "2"), flush=True)
     try:
@@ -108,10 +108,10 @@ def cmd_check(urls: list) -> int:
 
 def cmd_web(port: int, open_browser: bool) -> int:
     print(_c("Loading model...", "2"), flush=True)
-    from phishing_detector.app import app  # loads the model; exits if missing
+    from phishscan.app import app  # loads the model; exits if missing
 
     url = f"http://127.0.0.1:{port}"
-    print(f"\n  Phishing URL Detector is running at {_c(url, '1;36')}")
+    print(f"\n  PhishScan is running at {_c(url, '1;36')}")
     print("  Press Ctrl+C to stop.\n")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=[url]).start()
@@ -120,19 +120,19 @@ def cmd_web(port: int, open_browser: bool) -> int:
 
 
 def cmd_train() -> int:
-    from phishing_detector.train_model import main
+    from phishscan.train_model import main
     main()
     return 0
 
 
 def cmd_download() -> int:
-    from phishing_detector.download_dataset import main
+    from phishscan.download_dataset import main
     main()
     return 0
 
 
 def cmd_compare() -> int:
-    from phishing_detector.compare_models import main
+    from phishscan.compare_models import main
     main()
     return 0
 

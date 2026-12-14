@@ -23,8 +23,8 @@ import pickle
 
 import pandas as pd
 
-from phishing_detector.config import MODEL_PATH
-from phishing_detector.feature_extraction import FEATURE_NAMES, extract_features
+from phishscan.config import MODEL_PATH
+from phishscan.feature_extraction import FEATURE_NAMES, extract_features
 
 # Human-readable explanations shown when a feature looks suspicious
 RED_FLAG_LABELS = {
@@ -49,7 +49,7 @@ def load_model(path=MODEL_PATH):
         raise ModelNotFoundError(
             f"Model not found at {path}.\n"
             "Train it first:  phishscan train   "
-            "(or: python -m phishing_detector.train_model)"
+            "(or: python -m phishscan.train_model)"
         )
     with open(path, "rb") as f:
         return pickle.load(f)

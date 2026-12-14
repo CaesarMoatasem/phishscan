@@ -19,15 +19,15 @@ Central place for every filesystem path the project uses, so no module
 has to guess where data/, models/ or reports/ live.
 
 All paths resolve relative to the project root (two levels above this
-file: src/phishing_detector/config.py -> project root). Override the
-root with the PHISHING_DETECTOR_HOME environment variable if needed.
+file: src/phishscan/config.py -> project root). Override the
+root with the PHISHSCAN_HOME environment variable if needed.
 """
 
 import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(
-    os.environ.get("PHISHING_DETECTOR_HOME", Path(__file__).resolve().parents[2])
+    os.environ.get("PHISHSCAN_HOME", Path(__file__).resolve().parents[2])
 )
 
 DATA_DIR = PROJECT_ROOT / "data"

@@ -17,7 +17,7 @@ train_model.py
 
 Trains a RandomForest classifier on lexical URL features and
 saves it to models/model.pkl for app.py to load.
-Run with:  python -m phishing_detector.train_model
+Run with:  python -m phishscan.train_model
 
 Dataset
 -------
@@ -46,9 +46,9 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
 from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
 
-from phishing_detector.config import MODEL_PATH, MODELS_DIR, TOP_DOMAINS_PATH
-from phishing_detector.config import RAW_URLS_PATH as RAW_DATASET_PATH
-from phishing_detector.feature_extraction import extract_features, FEATURE_NAMES
+from phishscan.config import MODEL_PATH, MODELS_DIR, TOP_DOMAINS_PATH
+from phishscan.config import RAW_URLS_PATH as RAW_DATASET_PATH
+from phishscan.feature_extraction import extract_features, FEATURE_NAMES
 
 # ---- Hand-verified real examples (label: 1 = legitimate, 0 = phishing) ----
 # Small on its own, but scheme-ful, so it's the only source of genuine
@@ -135,7 +135,7 @@ def load_dataset() -> pd.DataFrame:
 
     if not RAW_DATASET_PATH.exists():
         print(f"NOTE: {RAW_DATASET_PATH} not found - training on {len(curated_df)} "
-              "curated URLs only. Run `python -m phishing_detector.download_dataset` "
+              "curated URLs only. Run `python -m phishscan.download_dataset` "
               "to fetch the full dataset.")
         return curated_df
 
@@ -156,7 +156,7 @@ def load_dataset() -> pd.DataFrame:
         frames.append(top_df)
     else:
         print(f"NOTE: {TOP_DOMAINS_PATH} not found - skipping top-domains "
-              "supplement. Run `python -m phishing_detector.download_dataset` "
+              "supplement. Run `python -m phishscan.download_dataset` "
               "to fetch it.")
 
     frames.append(curated_df)

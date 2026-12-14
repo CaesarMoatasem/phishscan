@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Allows `python -m phishing_detector ...` (same as the `phishscan` command)."""
+"""Allows `python -m phishscan ...` (same as the `phishscan` command)."""
 
 import sys
 
-from phishing_detector.cli import main
+from phishscan.cli import main
 
 sys.exit(main())

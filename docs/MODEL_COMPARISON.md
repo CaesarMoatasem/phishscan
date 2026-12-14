@@ -9,7 +9,7 @@ better before committing to one.
 
 ## Methodology
 
-- **Script:** `src/phishing_detector/compare_models.py` (does not modify `models/model.pkl` or `app.py`)
+- **Script:** `src/phishscan/compare_models.py` (does not modify `models/model.pkl` or `app.py`)
 - **Data:** `data/raw_urls.csv` + `data/top_domains.csv` + curated examples,
   combined via the same `load_dataset()` used by `train_model.py` —
   463,893 URLs total (397,407 legitimate / 66,486 phishing)
@@ -119,7 +119,7 @@ result of this comparison — the existing RandomForest choice is retained.
 ## How to reproduce
 
 ```
-python -m phishing_detector.compare_models
+python -m phishscan.compare_models
 ```
 
 Full per-model classification reports and confusion matrices are printed
