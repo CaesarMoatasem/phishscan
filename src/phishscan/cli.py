@@ -296,7 +296,39 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
+def blocked_by_windows(err: BaseException) -> bool:
+    """True if Windows Smart App Control (Application Control) blocked a file."""
+    return "Application Control policy" in str(err)
+
+
+def blocked_message(err: BaseException) -> str:
+    import re
+    m = re.search(r"while importing (\w+)", str(err))
+    what = f" ({m.group(1)})" if m else ""
+    return (
+        f"PhishScan couldn't start: Windows Smart App Control blocked one of its\n"
+        f"library files{what}.\n\n"
+        "This usually happens just after the computer starts, before Windows\n"
+        "can check the file online. Nothing is wrong with PhishScan.\n"
+        "  - Make sure you're connected to the internet, wait a minute,\n"
+        "    then run the same command again.\n"
+        "  - If it keeps happening, Smart App Control can be turned off in\n"
+        "    Windows Security > App & browser control > Smart App Control.\n"
+        "    (Turning it back on later requires resetting Windows.)"
+    )
+
+
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except ImportError as e:
+        if not blocked_by_windows(e):
+            raise
+        print(_c(blocked_message(e), "33"), file=sys.stderr)
+        return 2
+
+
+def _main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
 
     if argv and argv[0] in ("-h", "--help", "help"):

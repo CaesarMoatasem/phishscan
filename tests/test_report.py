@@ -134,3 +134,25 @@ def test_cli_options_are_parsed(monkeypatch):
     assert seen["web"] == (5000, False) and seen["model"] == "gemma4:12b"
 
     assert cli.main(["https://a.example", "--ai", "gpt"]) == 2  # unknown provider
+
+
+def test_windows_block_gives_short_message(monkeypatch, capsys):
+    from phishscan import cli
+
+    def blocked(*a, **kw):
+        raise ImportError("DLL load failed while importing _datasets_pair: "
+                          "An Application Control policy has blocked this file.")
+    monkeypatch.setattr(cli, "cmd_web", blocked)
+
+    assert cli.main([]) == 2
+    err = capsys.readouterr().err
+    assert "Smart App Control" in err and "_datasets_pair" in err
+    assert "Traceback" not in err
+
+    # Any other ImportError is a real bug and still raises.
+    monkeypatch.setattr(cli, "cmd_web", lambda *a, **kw: (_ for _ in ()).throw(ImportError("no module x")))
+    try:
+        cli.main([])
+        assert False, "should have raised"
+    except ImportError:
+        pass

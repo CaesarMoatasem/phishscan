@@ -196,7 +196,10 @@ def _ollama_stream(model: str, results: list, on_text) -> str:
 def _claude_stream(model: str, results: list, on_text) -> str:
     try:
         import anthropic
-    except ImportError:
+    except ImportError as e:
+        if "Application Control policy" in str(e):
+            raise AIUnavailable("Windows Smart App Control blocked a file the Claude library "
+                                "needs. Wait a minute (and check you're online), then try again.")
         raise AIUnavailable("Claude unavailable: the 'anthropic' package isn't installed.")
 
     try:
