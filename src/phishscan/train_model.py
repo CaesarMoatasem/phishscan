@@ -193,8 +193,12 @@ def _train():
         test_size=0.2, random_state=42, stratify=y
     )
 
+    # 100 trees score the same as 300 on this data (hold-out accuracy 0.918
+    # vs 0.919) with a third of the memory and model size (~260 MB), so
+    # training fits on an ordinary laptop. Trees stay unlimited in depth:
+    # capping it cost accuracy (see reports/logs/max_depth_test.log).
     model = RandomForestClassifier(
-        n_estimators=300,
+        n_estimators=100,
         min_samples_leaf=2,
         class_weight="balanced",
         n_jobs=-1,
@@ -213,7 +217,10 @@ def _train():
     # un-shuffled StratifiedKFold can give folds with very different
     # difficulty. Shuffle here to get a representative estimate.
     cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
-    cv_scores = cross_val_score(model, features_df, y, cv=cv, n_jobs=-1)
+    # One fold at a time: running the folds in parallel copies the data and
+    # holds three forests in memory at once (each forest still uses every
+    # CPU core while it trains).
+    cv_scores = cross_val_score(model, features_df, y, cv=cv)
     print(f"Cross-val accuracy: {cv_scores.mean():.4f} (+/- {cv_scores.std():.4f})")
 
     importances = sorted(zip(FEATURE_NAMES, model.feature_importances_), key=lambda x: -x[1])
