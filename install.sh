@@ -13,7 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# One-command installer for PhishScan on Linux (the Linux twin of install.ps1).
+# One-command installer for PhishScan on Linux and macOS (the twin of
+# install.ps1 for Windows).
 #
 # Installs PhishScan into its own folder (default: ~/PhishScan) so it runs
 # independently of the folder you downloaded or cloned:
@@ -91,15 +92,20 @@ remove_block() {
     return 0
 }
 
-# A Python 3.9+ interpreter, or nothing.
+# The newest suitable Python: 3.11+ if there is one (today's pandas, numpy
+# and scikit-learn need it), otherwise 3.9+. Prints its path, or nothing.
+# Versioned names come first because e.g. macOS's own python3 is 3.9 while
+# Homebrew's python3.13 sits next to it.
 find_python() {
-    local exe
-    for exe in python3 python; do
-        command -v "$exe" >/dev/null 2>&1 || continue
-        if "$exe" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
-            command -v "$exe"
-            return 0
-        fi
+    local exe min
+    for min in 11 9; do
+        for exe in python3.14 python3.13 python3.12 python3.11 python3 python; do
+            command -v "$exe" >/dev/null 2>&1 || continue
+            if "$exe" -c "import sys; sys.exit(0 if sys.version_info >= (3, $min) else 1)" 2>/dev/null; then
+                command -v "$exe"
+                return 0
+            fi
+        done
     done
     return 1
 }
@@ -244,10 +250,17 @@ else
     step "Creating virtual environment (.venv)"
     PYTHON="$(find_python)" || die "Python 3.9 or newer was not found.
 Install it, for example:
+    macOS:          brew install python   (or the installer from python.org)
     Ubuntu/Debian:  sudo apt install python3 python3-venv
     Fedora:         sudo dnf install python3
     Arch:           sudo pacman -S python
 then run this installer again."
+    echo "    using $PYTHON ($("$PYTHON" --version 2>&1))"
+    if ! "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+        warn "    This Python is older than 3.11, so older library versions will be used."
+        warn "    For the best results install a newer one (macOS: brew install python),"
+        warn "    delete $VENV_DIR and run this installer again."
+    fi
     if ! "$PYTHON" -m venv "$VENV_DIR"; then
         rm -rf -- "$VENV_DIR"
         die "Couldn't create a virtual environment.
@@ -314,16 +327,20 @@ EOF
     case ":$PATH:" in
         *":$BIN_DIR:"*) ;;
         *)
+            uses_zsh=0
+            case "${SHELL:-}" in *zsh) uses_zsh=1 ;; esac
+            [ "$(uname -s)" = "Darwin" ] && uses_zsh=1   # macOS Terminal uses zsh
             for rc in "${SHELL_RCS[@]}"; do
-                # .bashrc always; .zshrc only if the user has zsh set up.
-                if [ "$rc" = "$HOME/.bashrc" ] || [ -f "$rc" ]; then
+                # .bashrc always; .zshrc if it exists or zsh is the user's shell
+                # (on a Mac ~/.zshrc often doesn't exist yet).
+                if [ "$rc" = "$HOME/.bashrc" ] || [ -f "$rc" ] || { [ "$rc" = "$HOME/.zshrc" ] && [ "$uses_zsh" = 1 ]; }; then
                     remove_block "$rc" || true
                     printf '\n%s\n# Added by the PhishScan installer. Remove with: %s uninstall\nexport PATH="%s:$PATH"\n%s\n' \
                         "$START_MARKER" "$COMMAND_NAME" "$BIN_DIR" "$END_MARKER" >> "$rc"
                     echo "    added $BIN_DIR to PATH in $rc"
                 fi
             done
-            warn "Open a new terminal (or run: source ~/.bashrc) before using '$COMMAND_NAME'."
+            warn "Open a new terminal window before using '$COMMAND_NAME'."
             ;;
     esac
 fi

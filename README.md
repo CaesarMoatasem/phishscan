@@ -55,7 +55,7 @@ large and reproducible) — see `.gitignore`.
 
 ## Quick install (Windows, one command)
 
-(On Linux? See [Quick install (Linux)](#quick-install-linux-one-command).)
+(On Linux or macOS? See [Quick install (Linux and macOS)](#quick-install-linux-and-macos-one-command).)
 
 From the project folder in PowerShell:
 
@@ -170,10 +170,12 @@ that contains `.git` (your cloned project) is never deleted.
 >   **Smart App Control** is blocking compiled library files (pandas,
 >   scikit-learn). Use WSL, another PC, or turn Smart App Control off.
 
-## Quick install (Linux, one command)
+## Quick install (Linux and macOS, one command)
 
-Needs Python 3.9 or newer (on Ubuntu/Debian also `sudo apt install python3-venv`).
-From the project folder:
+Needs Python 3.9 or newer; 3.11+ is best (on Ubuntu/Debian also
+`sudo apt install python3-venv`; on macOS `brew install python`, because
+the Mac's built-in Python is too old for the current libraries).
+From the project folder, in Terminal:
 
 ```bash
 ./install.sh
@@ -201,9 +203,12 @@ folder does the same as `phishscan uninstall`; add `--yes` to skip the
 question. A folder that contains `.git` (your cloned project) is never
 deleted.
 
-For the AI analysis on Linux, install Ollama with the command on
-[ollama.com/download](https://ollama.com/download), then for example
-`ollama pull gemma3`.
+For the AI analysis, install Ollama from
+[ollama.com/download](https://ollama.com/download) (on macOS also
+`brew install ollama`), then for example `ollama pull gemma3`.
+
+On macOS, `phishscan compare` (the XGBoost / LightGBM benchmark) also
+needs `brew install libomp`; scanning and training don't.
 
 ## Manual setup (any OS)
 
