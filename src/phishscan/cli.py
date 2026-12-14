@@ -19,8 +19,10 @@ The `phishscan` command.
 
     phishscan                  start the website and open it in the browser
     phishscan <url> [<url>...] check one or more URLs right in the terminal,
-                               with a live Claude analysis, and save a PDF +
-                               JSON report to reports/pdf and reports/json
+                               with a live AI analysis (Ollama or Claude),
+                               and save a PDF + JSON report to reports/pdf
+                               and reports/json
+    phishscan models           list the AI models you can choose from
     phishscan reports          open the reports folder
     phishscan train            train the model (models/model.pkl)
     phishscan download         download the training datasets into data/
@@ -40,8 +42,7 @@ import webbrowser
 
 from phishscan import __version__
 
-COMMANDS = {"web", "train", "download", "compare", "help", "uninstall", "reports"}
-CHECK_FLAGS = {"--no-ai", "--no-report"}
+COMMANDS = {"web", "train", "download", "compare", "help", "uninstall", "reports", "models"}
 
 USAGE = """\
 PhishScan - phishing URL detection
@@ -50,6 +51,7 @@ Usage:
   phishscan                    start the website and open it in your browser
   phishscan <url> [<url> ...]  check URLs here in the terminal, with a live
                                AI analysis, and save a PDF + JSON report
+  phishscan models             list the AI models you can choose from
   phishscan reports            open the reports folder
   phishscan train              train the model (needed once, takes a few minutes)
   phishscan download           download the training datasets into data/
@@ -57,20 +59,24 @@ Usage:
   phishscan help               show this help
   phishscan uninstall          remove PhishScan from this computer
 
-Options when checking URLs:
-  --no-ai         skip the Claude analysis (nothing is sent to the internet)
+AI analysis options (terminal and website):
+  --ai ollama     use a model running on this computer with Ollama (default)
+  --ai claude     use Anthropic's Claude API (sends the URLs to Anthropic)
+  --model NAME    which model, e.g. gemma4:12b  (see: phishscan models)
+  --no-ai         no AI analysis at all
+
+Other options when checking URLs:
   --no-report     don't save the PDF / JSON report
 
 Options for the website:
   --port N        port to use (default 5000)
   --no-browser    don't open the browser automatically
 
-The AI analysis uses Claude. Set it up once with:  ant auth login
-(or set the ANTHROPIC_API_KEY environment variable).
-
 Examples:
   phishscan https://www.google.com
-  phishscan "http://paypal-secure-login.verify-account.com/update" --no-ai
+  phishscan https://www.google.com --model gemma4:12b
+  phishscan "http://paypal-secure-login.verify-account.com/update" --ai claude
+  phishscan --model gemma4:12b          (website, with that model preselected)
 """
 
 
@@ -106,13 +112,22 @@ def print_result(r: dict) -> None:
         print("  Red flags:  none")
 
 
-def run_ai_live(results: list) -> dict:
-    """Run the Claude analysis, printing its text as it streams in."""
-    from phishscan.ai_analysis import analyze
+def run_ai_live(results: list, provider: str = None, model: str = None) -> dict:
+    """Run the AI analysis, printing its text as it streams in."""
+    from phishscan.ai_analysis import AIUnavailable, analyze, resolve
 
     print()
-    print(_c("  AI analysis (Claude, live):", "1;36"))
-    print()
+    try:
+        provider, model = resolve(provider, model)
+    except AIUnavailable as e:
+        print(_c(f"  AI analysis unavailable: {e}", "33"))
+        return {"error": f"AI analysis unavailable: {e}"}
+
+    where = "Ollama, on this computer" if provider == "ollama" else "Anthropic Claude API"
+    print(_c(f"  AI analysis by {model} ({where}), live:", "1;36"))
+    if provider == "ollama":
+        print(_c("  (the first run can take a few minutes while Ollama loads the model)", "2"))
+    print(flush=True)
     state = {"line_start": True}
 
     def on_text(text):
@@ -124,31 +139,32 @@ def run_ai_live(results: list) -> dict:
             state["line_start"] = ch == "\n"
         sys.stdout.flush()
 
-    ai = analyze(results, on_text=on_text)
+    ai = analyze(results, on_text=on_text, provider=provider, model=model)
     print()
     if "error" in ai:
         print(_c(f"  {ai['error']}", "33"))
     return ai
 
 
-def cmd_check(urls: list, use_ai: bool = True, save: bool = True) -> int:
+def cmd_check(urls: list, use_ai: bool = True, save: bool = True,
+              provider: str = None, model: str = None) -> int:
     from datetime import datetime
 
     from phishscan.predict import ModelNotFoundError, load_model, predict_url
 
     print(_c("Loading model...", "2"), flush=True)
     try:
-        model = load_model()
+        classifier = load_model()
     except ModelNotFoundError as e:
         print(_c(str(e), "31"), file=sys.stderr)
         return 2
 
     scanned_at = datetime.now()
-    results = [predict_url(model, url) for url in urls]
+    results = [predict_url(classifier, url) for url in urls]
     for r in results:
         print_result(r)
 
-    ai = run_ai_live(results) if use_ai else None
+    ai = run_ai_live(results, provider, model) if use_ai else None
 
     if save:
         from phishscan.report import build_report, save_report
@@ -161,16 +177,47 @@ def cmd_check(urls: list, use_ai: bool = True, save: bool = True) -> int:
     return 0 if all(r["is_legit"] for r in results) else 1
 
 
-def cmd_web(port: int, open_browser: bool) -> int:
+def cmd_models() -> int:
+    from phishscan.ai_analysis import (CLAUDE_MODEL, AIUnavailable, default_ollama_model,
+                                       default_provider, ollama_models)
+
+    print(f"Default AI: {default_provider()}\n")
+    print("Ollama (runs on this computer):")
+    try:
+        installed = ollama_models()
+    except AIUnavailable as e:
+        print(f"  {e}")
+    else:
+        if not installed:
+            print("  No models yet. Install one, for example:  ollama pull gemma3")
+        default = default_ollama_model(installed)
+        for name in installed:
+            mark = _c("  (default)", "32") if name == default else ""
+            print(f"  {name}{mark}")
+    print("\nClaude (Anthropic API, needs `ant auth login` or ANTHROPIC_API_KEY):")
+    print(f"  {CLAUDE_MODEL}  (default; any Claude model id works with --model)")
+    print("""
+Pick a model for one scan:   phishscan <url> --model gemma4:12b
+Use Claude for one scan:     phishscan <url> --ai claude
+Change the defaults for good (then open a new PowerShell window):
+  [Environment]::SetEnvironmentVariable("PHISHSCAN_OLLAMA_MODEL", "gemma4:12b", "User")
+  [Environment]::SetEnvironmentVariable("PHISHSCAN_AI", "claude", "User")
+More models: https://ollama.com/library  (install with: ollama pull NAME)""")
+    return 0
+
+
+def cmd_web(port: int, open_browser: bool, use_ai: bool = True,
+            provider: str = None, model: str = None) -> int:
     print(_c("Loading model...", "2"), flush=True)
     from phishscan.app import app  # loads the model; exits if missing
 
+    app.config["AI_DEFAULT"] = "off" if not use_ai else f"{provider or ''}:{model or ''}"
     url = f"http://127.0.0.1:{port}"
     print(f"\n  PhishScan is running at {_c(url, '1;36')}")
     print("  Press Ctrl+C to stop.\n")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, args=[url]).start()
-    app.run(host="127.0.0.1", port=port, debug=False)
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
     return 0
 
 
@@ -215,6 +262,25 @@ def cmd_uninstall() -> int:
 
 
 # ------------------------------------------------------------------- main
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        print(f"phishscan: {message}\n", file=sys.stderr)
+        print(USAGE)
+        raise SystemExit(2)
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = _Parser(prog="phishscan", add_help=False)
+    p.add_argument("urls", nargs="*")
+    p.add_argument("--ai", choices=("ollama", "claude"))
+    p.add_argument("--model")
+    p.add_argument("--no-ai", action="store_true")
+    p.add_argument("--no-report", action="store_true")
+    p.add_argument("--port", type=int, default=5000)
+    p.add_argument("--no-browser", action="store_true")
+    return p
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
 
@@ -225,40 +291,34 @@ def main(argv=None) -> int:
         print(f"phishscan {__version__}")
         return 0
 
-    # First word is a command -> run it; otherwise any non-option words are
-    # URLs to check; with no words at all, start the website.
-    words = [a for a in argv if not a.startswith("-")]
-    web_options = any(a in ("--port", "--no-browser") or a.startswith("--port=") for a in argv)
-    if argv and argv[0] in COMMANDS:
-        command, rest = argv[0], argv[1:]
-    elif words and not web_options:
-        unknown = [a for a in argv if a.startswith("-") and a not in CHECK_FLAGS]
-        if unknown:
-            print(f"Unknown option(s): {' '.join(unknown)}\n", file=sys.stderr)
-            print(USAGE)
-            return 2
-        return cmd_check(words, use_ai="--no-ai" not in argv, save="--no-report" not in argv)
-    else:
-        command, rest = "web", argv
+    # A first word that is a command runs it.
+    if argv and argv[0] in COMMANDS and argv[0] != "web":
+        return {
+            "train": cmd_train,
+            "download": cmd_download,
+            "compare": cmd_compare,
+            "models": cmd_models,
+            "reports": cmd_reports,
+            "uninstall": cmd_uninstall,
+        }[argv[0]]()
+    if argv and argv[0] == "web":
+        argv = argv[1:]
 
-    if command == "web":
-        parser = argparse.ArgumentParser(prog="phishscan", add_help=False)
-        parser.add_argument("--port", type=int, default=5000)
-        parser.add_argument("--no-browser", action="store_true")
-        args, unknown = parser.parse_known_args(rest)
-        if unknown:
-            print(f"Unknown option(s): {' '.join(unknown)}\n", file=sys.stderr)
-            print(USAGE)
-            return 2
-        return cmd_web(args.port, not args.no_browser)
+    # Otherwise: URLs -> check them here; no URLs -> start the website.
+    try:
+        args = _parser().parse_args(argv)
+    except SystemExit as e:
+        return int(e.code or 0)
 
-    return {
-        "train": cmd_train,
-        "download": cmd_download,
-        "compare": cmd_compare,
-        "reports": cmd_reports,
-        "uninstall": cmd_uninstall,
-    }[command]()
+    if args.urls:
+        if args.port != 5000 or args.no_browser:
+            print("--port and --no-browser are for the website; leave out the URLs "
+                  "to start it.", file=sys.stderr)
+            return 2
+        return cmd_check(args.urls, use_ai=not args.no_ai, save=not args.no_report,
+                         provider=args.ai, model=args.model)
+    return cmd_web(args.port, not args.no_browser, use_ai=not args.no_ai,
+                   provider=args.ai, model=args.model)
 
 
 if __name__ == "__main__":

@@ -230,7 +230,7 @@ def write_pdf(report: dict, path: Path) -> None:
     pdf.cell(0, 7, "AI analysis", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     if ai and ai.get("text"):
         when = datetime.fromisoformat(ai["generated_at"])
-        pdf.para(f"Written by {ai['provider']} {ai['model']} on {when:%d %B %Y at %H:%M:%S}. "
+        pdf.para(f"Written by {ai['model']} via {ai['provider']} on {when:%d %B %Y at %H:%M:%S}. "
                  "AI-generated - check important conclusions yourself.", size=8.5, color=MUTED)
         pdf.ln(1)
         for line in ai["text"].splitlines():

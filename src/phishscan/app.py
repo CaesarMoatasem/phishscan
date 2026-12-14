@@ -20,7 +20,8 @@ The live website: http://127.0.0.1:5000
 
 Routes:
     /                    scan form and verdict
-    /report   (POST)     scan a URL, stream Claude's analysis live, then save
+    /report   (POST)     scan a URL, stream the AI analysis live (Ollama or
+                         Claude, model picked in the page), then save
                          the PDF + JSON report; the last line of the stream
                          says where to download them
     /reports/<file>      download a saved report (PDF or JSON)
@@ -48,15 +49,57 @@ END_MARKER = "\x1e"
 REPORT_FILE = re.compile(r"^scan_[0-9_-]+\.(pdf|json)$")
 
 
+def ai_choices():
+    """
+    The AI options for the report dropdown: (value, label, disabled) tuples,
+    where value is "off" or "<provider>:<model>", plus the preselected value.
+    """
+    from phishscan.ai_analysis import (CLAUDE_MODEL, AIUnavailable, default_ollama_model,
+                                       default_provider, ollama_models)
+
+    # Set by `phishscan --ai X --model Y`; "off" for --no-ai.
+    wanted = app.config.get("AI_DEFAULT", ":")
+    want_provider, _, want_model = wanted.partition(":")
+    want_provider = want_provider or default_provider()
+
+    options = []
+    try:
+        installed = ollama_models()
+    except AIUnavailable:
+        installed = []
+        options.append(("", "Ollama - not running (start the Ollama app)", True))
+    for name in installed:
+        options.append((f"ollama:{name}", f"Ollama: {name} (on this computer)", False))
+    if not installed and not options:
+        options.append(("", "Ollama - no models (run: ollama pull gemma3)", True))
+
+    claude_model = want_model if want_provider == "claude" and want_model else CLAUDE_MODEL
+    options.append((f"claude:{claude_model}", f"Claude: {claude_model} (sends the URL to Anthropic)", False))
+    options.append(("off", "No AI analysis", False))
+
+    if wanted == "off":
+        selected = "off"
+    elif want_provider == "claude":
+        selected = f"claude:{claude_model}"
+    else:
+        match = next((n for n in installed if want_model in (n, n.removesuffix(":latest"))), None)
+        pick = match or default_ollama_model(installed)
+        selected = f"ollama:{pick}" if pick else f"claude:{claude_model}"
+    return options, selected
+
+
 @app.route("/", methods=["GET", "POST"])
 def index():
     result = None
+    ai_options, ai_selected = [], "off"
     if request.method == "POST":
         url = request.form.get("url", "").strip()
         if url:
             result = predict_url(model, url)
+            ai_options, ai_selected = ai_choices()
 
-    return render_template("index.html", result=result)
+    return render_template("index.html", result=result,
+                           ai_options=ai_options, ai_selected=ai_selected)
 
 
 @app.route("/report", methods=["POST"])
@@ -64,7 +107,9 @@ def report():
     url = request.form.get("url", "").strip()
     if not url:
         abort(400)
-    use_ai = request.form.get("ai", "1") != "0"
+    choice = request.form.get("ai", "off")
+    use_ai = choice != "off"
+    provider, _, ai_model = choice.partition(":")
     scanned_at = datetime.now()
     result = predict_url(model, url)
 
@@ -79,7 +124,8 @@ def report():
             box = {}
 
             def worker():
-                box["ai"] = analyze([result], on_text=pieces.put)
+                box["ai"] = analyze([result], on_text=pieces.put,
+                                    provider=provider, model=ai_model or None)
                 pieces.put(None)
 
             threading.Thread(target=worker, daemon=True).start()

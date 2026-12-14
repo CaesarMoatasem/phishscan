@@ -74,7 +74,12 @@
     <div class="report__actions">
       <button type="button" id="reportBtn" data-url="{{ result.url }}">Generate PDF report</button>
       <label class="report__toggle">
-        <input type="checkbox" id="aiToggle" checked> AI analysis (Claude)
+        AI
+        <select id="aiChoice">
+          {% for value, label, disabled in ai_options %}
+          <option value="{{ value }}" {{ 'disabled' if disabled }} {{ 'selected' if value == ai_selected }}>{{ label }}</option>
+          {% endfor %}
+        </select>
       </label>
     </div>
     <div class="report__panel" id="reportPanel" hidden>
@@ -116,21 +121,27 @@
     const note = document.getElementById('reportNote');
     const links = document.getElementById('reportLinks');
     const liveTag = document.getElementById('liveTag');
-    const aiToggle = document.getElementById('aiToggle');
+    const aiChoice = document.getElementById('aiChoice');
 
     reportBtn.addEventListener('click', async () => {
-      const useAi = aiToggle.checked;
+      const choice = aiChoice.value;
+      const useAi = choice !== 'off';
+      const isOllama = choice.startsWith('ollama:');
       reportBtn.disabled = true;
-      reportBtn.textContent = useAi ? 'Claude is writing…' : 'Building report…';
+      aiChoice.disabled = true;
+      reportBtn.textContent = useAi ? (isOllama ? 'Ollama is writing…' : 'Claude is writing…')
+                                    : 'Building report…';
       panel.hidden = false;
       links.hidden = true;
       out.textContent = '';
-      note.textContent = useAi ? '' : 'AI analysis turned off for this report.';
+      note.textContent = !useAi ? 'AI analysis turned off for this report.'
+        : isOllama ? 'Running on your computer. The first report can take a few minutes while Ollama loads the model.'
+        : '';
       out.hidden = !useAi;
       liveTag.hidden = !useAi;
 
       try {
-        const body = new URLSearchParams({ url: reportBtn.dataset.url, ai: useAi ? '1' : '0' });
+        const body = new URLSearchParams({ url: reportBtn.dataset.url, ai: choice });
         const res = await fetch('/report', { method: 'POST', body });
         if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
 
@@ -141,6 +152,7 @@
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
+          if (buffer && isOllama && note.textContent.startsWith('Running')) note.textContent = '';
           const cut = buffer.indexOf(END);
           out.textContent = cut === -1 ? buffer : buffer.slice(0, cut);
         }
@@ -158,6 +170,7 @@
       } finally {
         liveTag.hidden = true;
         reportBtn.disabled = false;
+        aiChoice.disabled = false;
       }
     });
   }

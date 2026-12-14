@@ -80,10 +80,57 @@ def test_report_without_ai(tmp_path):
     assert "error" in json.loads(json_path.read_text(encoding="utf-8"))["ai_analysis"]
 
 
-def test_analyze_never_raises_without_credentials(monkeypatch):
+def test_claude_never_raises_without_credentials(monkeypatch):
     for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", "Z:/does-not-exist")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")  # nothing listens here
-    result = ai_analysis.analyze(RESULTS)
+    result = ai_analysis.analyze(RESULTS, provider="claude")
     assert set(result) == {"error"}
+
+
+def test_ollama_not_running_gives_clear_error(monkeypatch):
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:9")  # nothing listens here
+    result = ai_analysis.analyze(RESULTS, provider="ollama")
+    assert "Ollama isn't running" in result["error"]
+
+
+def test_ollama_model_choice(monkeypatch):
+    installed = ["gemma4:12b", "llama3.2:latest"]
+    monkeypatch.setattr(ai_analysis, "ollama_models", lambda: installed)
+    monkeypatch.delenv("PHISHSCAN_OLLAMA_MODEL", raising=False)
+    monkeypatch.delenv("PHISHSCAN_AI", raising=False)
+
+    assert ai_analysis.resolve() == ("ollama", "gemma4:12b")           # first installed
+    assert ai_analysis.resolve(model="llama3.2") == ("ollama", "llama3.2:latest")
+    monkeypatch.setenv("PHISHSCAN_OLLAMA_MODEL", "llama3.2:latest")
+    assert ai_analysis.resolve() == ("ollama", "llama3.2:latest")      # user's default
+    assert ai_analysis.resolve("claude") == ("claude", ai_analysis.CLAUDE_MODEL)
+
+    try:
+        ai_analysis.resolve(model="mistral")
+        raise AssertionError("expected AIUnavailable")
+    except ai_analysis.AIUnavailable as e:
+        assert "ollama pull mistral" in str(e)
+
+
+def test_plain_text_cleanup():
+    raw = "<think>hmm</think>## OVERALL\n**Risk:** high\n* step one\n`code`"
+    assert ai_analysis._plain(raw) == "OVERALL\nRisk: high\n- step one\ncode"
+
+
+def test_cli_options_are_parsed(monkeypatch):
+    from phishscan import cli
+    seen = {}
+    monkeypatch.setattr(cli, "cmd_check", lambda urls, **kw: seen.update(urls=urls, **kw) or 0)
+    monkeypatch.setattr(cli, "cmd_web", lambda *a, **kw: seen.update(web=a, **kw) or 0)
+
+    cli.main(["https://a.example", "--model", "gemma4:12b", "--ai", "ollama"])
+    assert seen["urls"] == ["https://a.example"]  # the model name is not a URL
+    assert (seen["provider"], seen["model"], seen["use_ai"]) == ("ollama", "gemma4:12b", True)
+
+    seen.clear()
+    cli.main(["--model", "gemma4:12b", "--no-browser"])
+    assert seen["web"] == (5000, False) and seen["model"] == "gemma4:12b"
+
+    assert cli.main(["https://a.example", "--ai", "gpt"]) == 2  # unknown provider

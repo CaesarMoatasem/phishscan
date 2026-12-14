@@ -86,10 +86,16 @@ folder, in any new PowerShell window:
 phishscan                                   # start the website and open the browser
 phishscan https://www.google.com            # check a URL in the terminal
 phishscan https://www.google.com --no-ai    # ...without the AI analysis
+phishscan models                            # AI models you can choose
 phishscan reports                           # open the reports folder
 phishscan train                             # retrain the model
 phishscan help                              # all commands
 ```
+
+Options: `-InstallDir D:\Tools\PhishScan` (install somewhere else),
+`-SkipTraining` (train later with `phishscan train`).
+Running the installer again updates the program and keeps your data,
+model and reports.
 
 ### Scan reports (PDF + JSON) with a live AI analysis
 
@@ -101,28 +107,44 @@ reports\json\scan_2026-12-15_143012.json   the same data, for other programs
 ```
 
 The report holds the scan date and time, the verdict and confidence for
-each URL, its red flags, the 21 measured features, and an **AI analysis
-written by Claude** (`claude-opus-5-5`) at scan time. You see Claude's text
-appear live in the terminal while it writes. On the website, after a scan,
-press **Generate PDF report**: the analysis streams onto the page, then
+each URL, its red flags, the 21 measured features, and an **AI analysis**:
+an LLM reads the scan output and explains it in plain words (risk level,
+what the red flags mean, what to do, and whether the verdict looks
+doubtful). You see the text appear live while the model writes it. On
+the website, after a scan, pick the AI in the dropdown and press
+**Generate PDF report**: the analysis streams onto the page, then
 **Download PDF** / **Download JSON** appear.
 
-The AI analysis needs Claude access. Sign in once with the `ant` CLI:
+#### Choosing the AI and the model
+
+| AI | Runs | Setup |
+|---|---|---|
+| **Ollama** (default) | on your computer, free, nothing leaves your PC | install [Ollama](https://ollama.com), then e.g. `ollama pull gemma3` |
+| **Claude** | Anthropic's API (`claude-opus-5-5`) | `ant auth login` (or set `ANTHROPIC_API_KEY`) |
 
 ```powershell
-ant auth login      # or set the ANTHROPIC_API_KEY environment variable
+phishscan models                                     # list the models you can use
+phishscan https://example.com --model gemma4:12b     # pick an Ollama model
+phishscan https://example.com --ai claude            # use Claude instead
+phishscan https://example.com --no-ai                # no AI analysis
+phishscan --model gemma4:12b                         # website, model preselected
 ```
 
-Without it the scan and the report still work; the report just says why
-there is no AI section. **Privacy:** with the AI analysis on, the scanned
-URLs and their results are sent to Anthropic's API. Use `--no-ai` (or
-untick *AI analysis* on the website) to keep a scan on your computer;
-`--no-report` skips saving the files.
+To change the defaults for good, set these once (then open a new
+PowerShell window):
 
-Options: `-InstallDir D:\Tools\PhishScan` (install somewhere else),
-`-SkipTraining` (train later with `phishscan train`).
-Running the installer again updates the program and keeps your data,
-model and reports.
+```powershell
+[Environment]::SetEnvironmentVariable("PHISHSCAN_OLLAMA_MODEL", "gemma4:12b", "User")
+[Environment]::SetEnvironmentVariable("PHISHSCAN_AI", "claude", "User")   # or "ollama"
+```
+
+Without a chosen model PhishScan uses the first model installed in
+Ollama. Big models give better explanations but are slower: the first
+report after starting Ollama can take a few minutes while the model
+loads. If the AI isn't available the scan and the report still work;
+the report says why there is no AI section. **Privacy:** with Ollama
+everything stays on your computer; with Claude the scanned URLs and their
+results are sent to Anthropic. `--no-report` skips saving the files.
 
 ### Uninstall
 
@@ -185,7 +207,7 @@ phishing_url_detector/
 │       ├── predict.py            # loads the model, classifies a URL
 │       ├── report_log.py         # saves run output to reports/logs/
 │       ├── report.py             # scan reports: reports/pdf/ + reports/json/
-│       ├── ai_analysis.py        # Claude's live analysis for the reports
+│       ├── ai_analysis.py        # live AI analysis (Ollama or Claude)
 │       ├── app.py                # Flask app
 │       ├── feature_extraction.py # live lexical feature extractor
 │       ├── download_dataset.py   # fetches the training datasets into data/

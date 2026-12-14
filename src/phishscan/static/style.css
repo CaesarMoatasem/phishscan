@@ -267,6 +267,20 @@ button:disabled { opacity: 0.6; cursor: default; }
   cursor: pointer;
 }
 
+.report__toggle select {
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  max-width: 300px;
+  cursor: pointer;
+}
+
+.report__toggle select:focus { outline: none; border-color: var(--amber); }
+
 .report__panel {
   margin-top: 14px;
   border: 1px solid var(--border);
