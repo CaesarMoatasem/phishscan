@@ -21,6 +21,8 @@ dependencies = [
     "xgboost",
     "lightgbm",
     "matplotlib",
+    "fpdf2>=2.8",
+    "anthropic>=2.0",
 ]
 
 [project.scripts]

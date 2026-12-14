@@ -27,6 +27,10 @@
             models\            trained model
             reports\figures\   charts
             reports\logs\      training reports
+            reports\pdf\       a PDF report of every scan
+            reports\json\      the same reports as JSON
+            reports\pdf\       PDF report of every scan
+            reports\json\      the same reports as JSON
             LICENSE, NOTICE, README.md
 
     Then it downloads the datasets, trains the model and adds a `phishscan`
@@ -91,7 +95,7 @@ $EndMarker   = "# <<< phishscan <<<"
 
 # Files and folders that make up the installed program.
 $ProgramFiles = @("pyproject.toml", "requirements.txt", "LICENSE", "NOTICE", "README.md", "install.ps1", "uninstall.ps1")
-$DataFolders  = @("data", "models", "reports\figures", "reports\logs")
+$DataFolders  = @("data", "models", "reports\figures", "reports\logs", "reports\pdf", "reports\json")
 
 # Profiles for both Windows PowerShell 5.1 and PowerShell 7, so the
 # command works in whichever one you open.

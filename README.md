@@ -73,6 +73,8 @@ PhishScan\
 ├── models\            trained model
 ├── reports\figures\   charts (ROC curves, ...)
 ├── reports\logs\      a report of every training / comparison run
+├── reports\pdf\       a PDF report of every URL scan
+├── reports\json\      the same scan reports as JSON
 └── LICENSE, NOTICE, README.md
 ```
 
@@ -83,9 +85,39 @@ folder, in any new PowerShell window:
 ```powershell
 phishscan                                   # start the website and open the browser
 phishscan https://www.google.com            # check a URL in the terminal
+phishscan https://www.google.com --no-ai    # ...without the AI analysis
+phishscan reports                           # open the reports folder
 phishscan train                             # retrain the model
 phishscan help                              # all commands
 ```
+
+### Scan reports (PDF + JSON) with a live AI analysis
+
+Every URL check in the terminal saves a report twice, with the same name:
+
+```
+reports\pdf\scan_2026-12-15_143012.pdf     to read or share
+reports\json\scan_2026-12-15_143012.json   the same data, for other programs
+```
+
+The report holds the scan date and time, the verdict and confidence for
+each URL, its red flags, the 21 measured features, and an **AI analysis
+written by Claude** (`claude-opus-5-5`) at scan time. You see Claude's text
+appear live in the terminal while it writes. On the website, after a scan,
+press **Generate PDF report**: the analysis streams onto the page, then
+**Download PDF** / **Download JSON** appear.
+
+The AI analysis needs Claude access. Sign in once with the `ant` CLI:
+
+```powershell
+ant auth login      # or set the ANTHROPIC_API_KEY environment variable
+```
+
+Without it the scan and the report still work; the report just says why
+there is no AI section. **Privacy:** with the AI analysis on, the scanned
+URLs and their results are sent to Anthropic's API. Use `--no-ai` (or
+untick *AI analysis* on the website) to keep a scan on your computer;
+`--no-report` skips saving the files.
 
 Options: `-InstallDir D:\Tools\PhishScan` (install somewhere else),
 `-SkipTraining` (train later with `phishscan train`).
@@ -152,6 +184,8 @@ phishing_url_detector/
 │       ├── cli.py                # the `phishscan` command
 │       ├── predict.py            # loads the model, classifies a URL
 │       ├── report_log.py         # saves run output to reports/logs/
+│       ├── report.py             # scan reports: reports/pdf/ + reports/json/
+│       ├── ai_analysis.py        # Claude's live analysis for the reports
 │       ├── app.py                # Flask app
 │       ├── feature_extraction.py # live lexical feature extractor
 │       ├── download_dataset.py   # fetches the training datasets into data/
@@ -164,7 +198,9 @@ phishing_url_detector/
 ├── models/                       # trained model.pkl (git-ignored)
 ├── reports/
 │   ├── figures/                  # confusion matrices, feature importance, ROC
-│   └── logs/                     # saved experiment output
+│   ├── logs/                     # saved experiment output
+│   ├── pdf/                      # scan reports as PDF (git-ignored)
+│   └── json/                     # scan reports as JSON (git-ignored)
 ├── docs/
 │   ├── MODEL_COMPARISON.md
 │   └── diagrams/                 # UML class / communication / classification diagrams

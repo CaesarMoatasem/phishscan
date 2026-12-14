@@ -18,7 +18,10 @@ cli.py
 The `phishscan` command.
 
     phishscan                  start the website and open it in the browser
-    phishscan <url> [<url>...] check one or more URLs right in the terminal
+    phishscan <url> [<url>...] check one or more URLs right in the terminal,
+                               with a live Claude analysis, and save a PDF +
+                               JSON report to reports/pdf and reports/json
+    phishscan reports          open the reports folder
     phishscan train            train the model (models/model.pkl)
     phishscan download         download the training datasets into data/
     phishscan compare          compare RandomForest / XGBoost / LightGBM / SVM
@@ -37,27 +40,37 @@ import webbrowser
 
 from phishscan import __version__
 
-COMMANDS = {"web", "train", "download", "compare", "help", "uninstall"}
+COMMANDS = {"web", "train", "download", "compare", "help", "uninstall", "reports"}
+CHECK_FLAGS = {"--no-ai", "--no-report"}
 
 USAGE = """\
 PhishScan - phishing URL detection
 
 Usage:
   phishscan                    start the website and open it in your browser
-  phishscan <url> [<url> ...]  check URLs right here in the terminal
+  phishscan <url> [<url> ...]  check URLs here in the terminal, with a live
+                               AI analysis, and save a PDF + JSON report
+  phishscan reports            open the reports folder
   phishscan train              train the model (needed once, takes a few minutes)
   phishscan download           download the training datasets into data/
   phishscan compare            compare RandomForest / XGBoost / LightGBM / SVM
   phishscan help               show this help
   phishscan uninstall          remove PhishScan from this computer
 
+Options when checking URLs:
+  --no-ai         skip the Claude analysis (nothing is sent to the internet)
+  --no-report     don't save the PDF / JSON report
+
 Options for the website:
   --port N        port to use (default 5000)
   --no-browser    don't open the browser automatically
 
+The AI analysis uses Claude. Set it up once with:  ant auth login
+(or set the ANTHROPIC_API_KEY environment variable).
+
 Examples:
   phishscan https://www.google.com
-  phishscan "http://paypal-secure-login.verify-account.com/update"
+  phishscan "http://paypal-secure-login.verify-account.com/update" --no-ai
 """
 
 
@@ -78,7 +91,49 @@ def _c(text: str, code: str) -> str:
 
 
 # --------------------------------------------------------------- commands
-def cmd_check(urls: list) -> int:
+def print_result(r: dict) -> None:
+    print()
+    print(f"  URL:        {r['url']}")
+    if r["is_legit"]:
+        print(f"  Verdict:    {_c('LEGITIMATE', '1;32')}  ({r['confidence']}% confidence)")
+    else:
+        print(f"  Verdict:    {_c('PHISHING', '1;31')}  ({r['confidence']}% confidence)")
+    if r["red_flags"]:
+        print("  Red flags:")
+        for flag in r["red_flags"]:
+            print(f"    {_c('!', '33')} {flag}")
+    else:
+        print("  Red flags:  none")
+
+
+def run_ai_live(results: list) -> dict:
+    """Run the Claude analysis, printing its text as it streams in."""
+    from phishscan.ai_analysis import analyze
+
+    print()
+    print(_c("  AI analysis (Claude, live):", "1;36"))
+    print()
+    state = {"line_start": True}
+
+    def on_text(text):
+        # Indent every line of the streamed text by two spaces.
+        for ch in text:
+            if state["line_start"] and ch != "\n":
+                sys.stdout.write("  ")
+            sys.stdout.write(ch)
+            state["line_start"] = ch == "\n"
+        sys.stdout.flush()
+
+    ai = analyze(results, on_text=on_text)
+    print()
+    if "error" in ai:
+        print(_c(f"  {ai['error']}", "33"))
+    return ai
+
+
+def cmd_check(urls: list, use_ai: bool = True, save: bool = True) -> int:
+    from datetime import datetime
+
     from phishscan.predict import ModelNotFoundError, load_model, predict_url
 
     print(_c("Loading model...", "2"), flush=True)
@@ -88,24 +143,22 @@ def cmd_check(urls: list) -> int:
         print(_c(str(e), "31"), file=sys.stderr)
         return 2
 
-    found_phishing = False
-    for url in urls:
-        r = predict_url(model, url)
+    scanned_at = datetime.now()
+    results = [predict_url(model, url) for url in urls]
+    for r in results:
+        print_result(r)
+
+    ai = run_ai_live(results) if use_ai else None
+
+    if save:
+        from phishscan.report import build_report, save_report
+        json_path, pdf_path = save_report(build_report(results, ai, scanned_at))
         print()
-        print(f"  URL:        {r['url']}")
-        if r["is_legit"]:
-            print(f"  Verdict:    {_c('LEGITIMATE', '1;32')}  ({r['confidence']}% confidence)")
-        else:
-            found_phishing = True
-            print(f"  Verdict:    {_c('PHISHING', '1;31')}  ({r['confidence']}% confidence)")
-        if r["red_flags"]:
-            print("  Red flags:")
-            for flag in r["red_flags"]:
-                print(f"    {_c('!', '33')} {flag}")
-        else:
-            print("  Red flags:  none")
+        print(_c("  Report saved:", "1"))
+        print(f"    PDF:   {pdf_path}")
+        print(f"    JSON:  {json_path}")
     print()
-    return 1 if found_phishing else 0
+    return 0 if all(r["is_legit"] for r in results) else 1
 
 
 def cmd_web(port: int, open_browser: bool) -> int:
@@ -139,6 +192,16 @@ def cmd_compare() -> int:
     return 0
 
 
+def cmd_reports() -> int:
+    from phishscan.config import JSON_DIR, PDF_DIR, REPORTS_DIR
+    for d in (PDF_DIR, JSON_DIR):
+        d.mkdir(parents=True, exist_ok=True)
+    print(f"Reports folder: {REPORTS_DIR}")
+    if hasattr(os, "startfile"):
+        os.startfile(REPORTS_DIR)  # opens it in File Explorer on Windows
+    return 0
+
+
 def cmd_uninstall() -> int:
     # The PowerShell `phishscan` function handles "uninstall" itself, since
     # the folder can't be deleted while Python runs from it. We only get
@@ -162,11 +225,19 @@ def main(argv=None) -> int:
         print(f"phishscan {__version__}")
         return 0
 
-    # First word is a command -> run it; otherwise treat the words as URLs.
+    # First word is a command -> run it; otherwise any non-option words are
+    # URLs to check; with no words at all, start the website.
+    words = [a for a in argv if not a.startswith("-")]
+    web_options = any(a in ("--port", "--no-browser") or a.startswith("--port=") for a in argv)
     if argv and argv[0] in COMMANDS:
         command, rest = argv[0], argv[1:]
-    elif argv and not argv[0].startswith("-"):
-        return cmd_check(argv)
+    elif words and not web_options:
+        unknown = [a for a in argv if a.startswith("-") and a not in CHECK_FLAGS]
+        if unknown:
+            print(f"Unknown option(s): {' '.join(unknown)}\n", file=sys.stderr)
+            print(USAGE)
+            return 2
+        return cmd_check(words, use_ai="--no-ai" not in argv, save="--no-report" not in argv)
     else:
         command, rest = "web", argv
 
@@ -185,6 +256,7 @@ def main(argv=None) -> int:
         "train": cmd_train,
         "download": cmd_download,
         "compare": cmd_compare,
+        "reports": cmd_reports,
         "uninstall": cmd_uninstall,
     }[command]()
 

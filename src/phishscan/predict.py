@@ -93,4 +93,6 @@ def predict_url(model, url: str) -> dict:
         "is_legit": bool(is_legit),
         "confidence": round(float(max(proba)) * 100, 1),
         "red_flags": get_red_flags(feat_dict),
+        # The measured values behind the verdict, for reports.
+        "features": {k: round(float(v), 4) for k, v in feat_dict.items()},
     }

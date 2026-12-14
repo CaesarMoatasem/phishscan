@@ -74,3 +74,7 @@ desktop.ini
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Scan reports are personal output (which URLs you checked)
+reports/pdf/
+reports/json/

@@ -69,6 +69,24 @@
     <div class="flags flags--none">No suspicious lexical patterns detected.</div>
     {% endif %}
   </div>
+
+  <div class="report">
+    <div class="report__actions">
+      <button type="button" id="reportBtn" data-url="{{ result.url }}">Generate PDF report</button>
+      <label class="report__toggle">
+        <input type="checkbox" id="aiToggle" checked> AI analysis (Claude)
+      </label>
+    </div>
+    <div class="report__panel" id="reportPanel" hidden>
+      <div class="report__title">AI analysis <span class="report__live" id="liveTag">● live</span></div>
+      <pre class="report__text" id="reportText"></pre>
+      <div class="report__note" id="reportNote"></div>
+      <div class="report__links" id="reportLinks" hidden>
+        <a id="pdfLink" class="report__link" href="#">Download PDF</a>
+        <a id="jsonLink" class="report__link report__link--ghost" href="#">Download JSON</a>
+      </div>
+    </div>
+  </div>
   {% endif %}
 
   <div class="disclaimer">
@@ -88,6 +106,61 @@
     btn.disabled = true;
     // form submits normally (progressive enhancement only)
   });
+
+  // ---- PDF + JSON report, with Claude's analysis streamed in live ----
+  const reportBtn = document.getElementById('reportBtn');
+  if (reportBtn) {
+    const END = '\x1e';
+    const panel = document.getElementById('reportPanel');
+    const out = document.getElementById('reportText');
+    const note = document.getElementById('reportNote');
+    const links = document.getElementById('reportLinks');
+    const liveTag = document.getElementById('liveTag');
+    const aiToggle = document.getElementById('aiToggle');
+
+    reportBtn.addEventListener('click', async () => {
+      const useAi = aiToggle.checked;
+      reportBtn.disabled = true;
+      reportBtn.textContent = useAi ? 'Claude is writing…' : 'Building report…';
+      panel.hidden = false;
+      links.hidden = true;
+      out.textContent = '';
+      note.textContent = useAi ? '' : 'AI analysis turned off for this report.';
+      out.hidden = !useAi;
+      liveTag.hidden = !useAi;
+
+      try {
+        const body = new URLSearchParams({ url: reportBtn.dataset.url, ai: useAi ? '1' : '0' });
+        const res = await fetch('/report', { method: 'POST', body });
+        if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const cut = buffer.indexOf(END);
+          out.textContent = cut === -1 ? buffer : buffer.slice(0, cut);
+        }
+        const cut = buffer.indexOf(END);
+        if (cut === -1) throw new Error('the report was not finished');
+        const info = JSON.parse(buffer.slice(cut + 1));
+        if (info.error) { note.textContent = info.error; out.hidden = !out.textContent; }
+        document.getElementById('pdfLink').href = info.pdf;
+        document.getElementById('jsonLink').href = info.json;
+        links.hidden = false;
+        reportBtn.textContent = 'Generate again';
+      } catch (err) {
+        note.textContent = 'Could not create the report: ' + err.message;
+        reportBtn.textContent = 'Try again';
+      } finally {
+        liveTag.hidden = true;
+        reportBtn.disabled = false;
+      }
+    });
+  }
 </script>
 
 </body>
