@@ -53,7 +53,39 @@ Training data comes from three sources, combined in `train_model.py`:
 The datasets and the trained model are **not** committed to git (they're
 large and reproducible) — see `.gitignore`.
 
-## Setup
+## Quick install (Windows, one command)
+
+From the project folder in PowerShell:
+
+```powershell
+.\install.ps1
+```
+
+This creates `.venv`, installs everything, downloads the datasets, trains
+the model (a few minutes, first time only) and adds a **`phishscan`**
+command to PowerShell. Then, from any folder, in any new PowerShell window:
+
+```powershell
+phishscan                                   # start the website and open the browser
+phishscan https://www.google.com            # check a URL in the terminal
+phishscan train                             # retrain the model
+phishscan help                              # all commands
+```
+
+Remove the command again with `.\install.ps1 -Uninstall`.
+
+> **Troubleshooting**
+> - *"running scripts is disabled"*: run
+>   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+> - *"self-signed certificate in certificate chain"*: antivirus HTTPS
+>   scanning or a university/company network. The installer already uses
+>   the Windows certificate store; if it still fails, install on another
+>   network.
+> - *"An Application Control policy has blocked this file"*: Windows
+>   **Smart App Control** is blocking compiled library files (pandas,
+>   scikit-learn). Use WSL, another PC, or turn Smart App Control off.
+
+## Manual setup (any OS)
 
 ```bash
 python -m venv .venv
@@ -88,6 +120,8 @@ phishing_url_detector/
 │   └── phishing_detector/        # all source code (Python package)
 │       ├── __init__.py
 │       ├── config.py             # central paths (data/, models/, reports/)
+│       ├── cli.py                # the `phishscan` command
+│       ├── predict.py            # loads the model, classifies a URL
 │       ├── app.py                # Flask app
 │       ├── feature_extraction.py # live lexical feature extractor
 │       ├── download_dataset.py   # fetches the training datasets into data/
@@ -104,6 +138,7 @@ phishing_url_detector/
 ├── docs/
 │   ├── MODEL_COMPARISON.md
 │   └── diagrams/                 # UML class / communication / classification diagrams
+├── install.ps1                   # one-command Windows installer
 ├── pyproject.toml
 ├── requirements.txt
 ├── LICENSE                       # Apache License 2.0
