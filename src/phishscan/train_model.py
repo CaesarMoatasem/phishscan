@@ -49,6 +49,7 @@ from sklearn.model_selection import train_test_split, cross_val_score, Stratifie
 from phishscan.config import MODEL_PATH, MODELS_DIR, TOP_DOMAINS_PATH
 from phishscan.config import RAW_URLS_PATH as RAW_DATASET_PATH
 from phishscan.feature_extraction import extract_features, FEATURE_NAMES
+from phishscan.report_log import save_output
 
 # ---- Hand-verified real examples (label: 1 = legitimate, 0 = phishing) ----
 # Small on its own, but scheme-ful, so it's the only source of genuine
@@ -171,6 +172,12 @@ def load_dataset() -> pd.DataFrame:
 
 
 def main():
+    # Everything printed below is also saved to reports/logs/train_*.log
+    with save_output("train"):
+        _train()
+
+
+def _train():
     df = load_dataset()
     print(f"Total examples: {len(df)}  "
           f"(legitimate={int((df['label'] == 1).sum())}, "

@@ -61,9 +61,24 @@ From the project folder in PowerShell:
 .\install.ps1
 ```
 
-This creates `.venv`, installs everything, downloads the datasets, trains
-the model (a few minutes, first time only) and adds a **`phishscan`**
-command to PowerShell. Then, from any folder, in any new PowerShell window:
+This installs PhishScan into its own folder, **`%USERPROFILE%\PhishScan`**
+(for example `C:\Users\you\PhishScan`), so it keeps working even if you
+delete the downloaded copy:
+
+```
+PhishScan\
+├── src\phishscan\     program code
+├── .venv\             Python + libraries
+├── data\              training datasets
+├── models\            trained model
+├── reports\figures\   charts (ROC curves, ...)
+├── reports\logs\      a report of every training / comparison run
+└── LICENSE, NOTICE, README.md
+```
+
+It downloads the datasets, trains the model (a few minutes, first time
+only) and adds a **`phishscan`** command to PowerShell. Then, from any
+folder, in any new PowerShell window:
 
 ```powershell
 phishscan                                   # start the website and open the browser
@@ -72,7 +87,14 @@ phishscan train                             # retrain the model
 phishscan help                              # all commands
 ```
 
-Remove the command again with `.\install.ps1 -Uninstall`.
+Options: `-InstallDir D:\Tools\PhishScan` (install somewhere else),
+`-SkipTraining` (train later with `phishscan train`).
+Running the installer again updates the program and keeps your data,
+model and reports. Uninstall (removes the command and the folder):
+
+```powershell
+& "$HOME\PhishScan\install.ps1" -Uninstall
+```
 
 > **Troubleshooting**
 > - *"running scripts is disabled"*: run
@@ -122,6 +144,7 @@ phishing_url_detector/
 │       ├── config.py             # central paths (data/, models/, reports/)
 │       ├── cli.py                # the `phishscan` command
 │       ├── predict.py            # loads the model, classifies a URL
+│       ├── report_log.py         # saves run output to reports/logs/
 │       ├── app.py                # Flask app
 │       ├── feature_extraction.py # live lexical feature extractor
 │       ├── download_dataset.py   # fetches the training datasets into data/

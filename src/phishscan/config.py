@@ -34,6 +34,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 MODELS_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
+LOGS_DIR = REPORTS_DIR / "logs"
 
 RAW_URLS_PATH = DATA_DIR / "raw_urls.csv"
 TOP_DOMAINS_PATH = DATA_DIR / "top_domains.csv"

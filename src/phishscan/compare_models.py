@@ -46,6 +46,7 @@ from xgboost import XGBClassifier
 
 from phishscan.config import FIGURES_DIR, ROC_CURVES_PATH
 from phishscan.feature_extraction import FEATURE_NAMES, extract_features
+from phishscan.report_log import save_output
 from phishscan.train_model import load_dataset
 
 RANDOM_STATE = 42
@@ -108,6 +109,12 @@ SVM_MAX_TRAIN_SAMPLES = 15000
 
 
 def main():
+    # Everything printed below is also saved to reports/logs/compare_*.log
+    with save_output("compare"):
+        _compare()
+
+
+def _compare():
     df = load_dataset()
     print(f"Total examples: {len(df)}  "
           f"(legitimate={int((df['label'] == 1).sum())}, "

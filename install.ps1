@@ -17,50 +17,79 @@
     One-command installer for PhishScan.
 
 .DESCRIPTION
-    Creates the .venv virtual environment, installs the project and its
-    libraries, downloads the datasets and trains the model if they are
-    missing, and adds a `phishscan` command to your PowerShell profile
-    (Windows PowerShell 5.1 and PowerShell 7).
+    Installs PhishScan into its own folder (default: %USERPROFILE%\PhishScan)
+    so it runs independently of the folder you downloaded or cloned:
 
-    The command is added as a PowerShell function instead of an .exe,
-    so it also works on PCs where Smart App Control blocks the small
-    .exe launchers that pip normally creates.
+        PhishScan\
+            src\phishscan\     program code
+            .venv\             Python + libraries
+            data\              training datasets
+            models\            trained model
+            reports\figures\   charts
+            reports\logs\      training reports
+            LICENSE, NOTICE, README.md
 
-    Running it again is safe: finished steps are skipped.
+    Then it downloads the datasets, trains the model and adds a `phishscan`
+    command to your PowerShell profile (Windows PowerShell 5.1 and 7).
+
+    The command is a PowerShell function instead of an .exe, so it also
+    works where Smart App Control blocks the .exe launchers pip creates.
+
+    Running it again updates the program code and keeps your data,
+    model and reports.
+
+.PARAMETER InstallDir
+    Where to install. Default: %USERPROFILE%\PhishScan
 
 .PARAMETER CommandName
     Name of the command to add. Default: phishscan
 
 .PARAMETER SkipTraining
-    Don't download data or train the model now (do it later with
-    `phishscan train`).
+    Don't download data or train the model now (later: `phishscan train`).
+
+.PARAMETER SkipProfile
+    Don't add the command to your PowerShell profile.
 
 .PARAMETER Uninstall
-    Remove the command from your PowerShell profile. The project folder
-    and .venv are left untouched.
+    Remove the command and delete the install folder (asks first).
+
+.PARAMETER Force
+    With -Uninstall: don't ask before deleting the install folder.
 
 .EXAMPLE
     .\install.ps1
+
+.EXAMPLE
+    .\install.ps1 -InstallDir D:\Tools\PhishScan
 
 .EXAMPLE
     .\install.ps1 -Uninstall
 #>
 [CmdletBinding()]
 param(
+    [string]$InstallDir = (Join-Path $HOME "PhishScan"),
     [string]$CommandName = "phishscan",
     [switch]$SkipTraining,
-    [switch]$Uninstall
+    [switch]$SkipProfile,
+    [switch]$Uninstall,
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
 
-$Root        = $PSScriptRoot
-$VenvDir     = Join-Path $Root ".venv"
+$SourceDir   = $PSScriptRoot
+$InstallDir  = [IO.Path]::GetFullPath($InstallDir)
+$InPlace     = ($InstallDir.TrimEnd('\') -eq ([IO.Path]::GetFullPath($SourceDir)).TrimEnd('\'))
+$VenvDir     = Join-Path $InstallDir ".venv"
 $VenvPython  = Join-Path $VenvDir "Scripts\python.exe"
-$ModelPath   = Join-Path $Root "models\model.pkl"
-$RawDataPath = Join-Path $Root "data\raw_urls.csv"
+$ModelPath   = Join-Path $InstallDir "models\model.pkl"
+$RawDataPath = Join-Path $InstallDir "data\raw_urls.csv"
 $StartMarker = "# >>> phishscan >>>"
 $EndMarker   = "# <<< phishscan <<<"
+
+# Files and folders that make up the installed program.
+$ProgramFiles = @("pyproject.toml", "requirements.txt", "LICENSE", "NOTICE", "README.md", "install.ps1")
+$DataFolders  = @("data", "models", "reports\figures", "reports\logs")
 
 # Profiles for both Windows PowerShell 5.1 and PowerShell 7, so the
 # command works in whichever one you open.
@@ -95,7 +124,7 @@ function Remove-ProfileBlock([string]$Path) {
 }
 
 function Find-Python {
-    # Returns @(exe, extra args) for a Python 3.9+ interpreter, or $null.
+    # Returns @{Exe; Args} for a Python 3.9+ interpreter, or $null.
     $candidates = @(
         @{ Exe = "py";      Args = @("-3") },
         @{ Exe = "python";  Args = @() },
@@ -111,6 +140,24 @@ function Find-Python {
     return $null
 }
 
+function Copy-IfMissing([string]$From, [string]$To) {
+    # Copies every file under $From into $To, skipping files that already
+    # exist there (so a reinstall never overwrites your data or reports).
+    if (-not (Test-Path $From)) { return 0 }
+    $count = 0
+    $fromFull = (Resolve-Path $From).Path.TrimEnd('\')
+    Get-ChildItem -LiteralPath $fromFull -Recurse -File -Force | ForEach-Object {
+        if ($_.Name -eq ".gitkeep") { return }
+        $target = Join-Path $To $_.FullName.Substring($fromFull.Length + 1)
+        if (-not (Test-Path -LiteralPath $target)) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $target
+            $count++
+        }
+    }
+    return $count
+}
+
 # ---------------------------------------------------------------- uninstall
 if ($Uninstall) {
     Write-Step "Removing the '$CommandName' command from your PowerShell profile"
@@ -120,18 +167,69 @@ if ($Uninstall) {
     }
     if (Test-Path "function:global:$CommandName") { Remove-Item "function:global:$CommandName" }
     if (-not $removed) { Write-Host "    nothing to remove" }
+
+    if ($InPlace) {
+        Write-Host "    (installed in the source folder itself - leaving its files alone)"
+    } elseif (Test-Path $InstallDir) {
+        Write-Step "Deleting $InstallDir"
+        Write-Host "    This deletes the program AND its data, trained model and reports." -ForegroundColor Yellow
+        $answer = "y"
+        if (-not $Force) { $answer = Read-Host "    Delete this folder? [y/N]" }
+        if ($answer -match "^(y|yes)$") {
+            Set-Location $HOME   # can't delete the folder we're standing in
+            Remove-Item -LiteralPath $InstallDir -Recurse -Force
+            Write-Host "    deleted"
+        } else {
+            Write-Host "    kept"
+        }
+    }
     Write-Host ""
-    Write-Host "Done. To delete everything, delete the project folder." -ForegroundColor Green
+    Write-Host "Done." -ForegroundColor Green
     return
 }
 
 # ------------------------------------------------------------------ install
 Write-Host "PhishScan - installer" -ForegroundColor Green
-Write-Host "Project folder: $Root"
+Write-Host "Installing into: $InstallDir"
 
-# 1. Virtual environment
+# 1. Program files
+if ($InPlace) {
+    Write-Step "Installing in the source folder itself - nothing to copy"
+} else {
+    Write-Step "Copying program files"
+    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+
+    # Replace the code completely, so files deleted upstream don't linger.
+    $destSrc = Join-Path $InstallDir "src"
+    if (Test-Path $destSrc) { Remove-Item -LiteralPath $destSrc -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $SourceDir "src") -Destination $destSrc -Recurse
+    Get-ChildItem -LiteralPath $destSrc -Recurse -Directory -Force |
+        Where-Object { $_.Name -eq "__pycache__" -or $_.Name -like "*.egg-info" } |
+        Remove-Item -Recurse -Force
+    Write-Host "    src\"
+
+    foreach ($f in $ProgramFiles) {
+        $from = Join-Path $SourceDir $f
+        if (Test-Path $from) { Copy-Item -LiteralPath $from -Destination $InstallDir -Force; Write-Host "    $f" }
+    }
+}
+
+foreach ($d in $DataFolders) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir $d) | Out-Null
+}
+
+if (-not $InPlace) {
+    # Reuse datasets, a trained model and earlier reports from the source
+    # folder, if it has them, instead of downloading/training again.
+    foreach ($d in @("data", "models", "reports")) {
+        $n = Copy-IfMissing (Join-Path $SourceDir $d) (Join-Path $InstallDir $d)
+        if ($n -gt 0) { Write-Host "    $d\ ($n file(s) reused from the source folder)" }
+    }
+}
+
+# 2. Virtual environment
 if (Test-Path $VenvPython) {
-    Write-Step "Virtual environment already exists (.venv) - skipping"
+    Write-Step "Virtual environment already exists - skipping"
 } else {
     Write-Step "Creating virtual environment (.venv)"
     $py = Find-Python
@@ -143,23 +241,27 @@ if (Test-Path $VenvPython) {
     Invoke-Checked $py.Exe ($py.Args + @("-m", "venv", $VenvDir))
 }
 
-# 2. pip. pip older than 24.2 doesn't use the Windows certificate store by
+# 3. pip. pip older than 24.2 doesn't use the Windows certificate store by
 #    default, which breaks downloads behind antivirus HTTPS scanning or
 #    university/company networks ("self-signed certificate in chain").
 Write-Step "Updating pip"
-$pipVersionText = & $VenvPython -m pip --version
+# Out-String joins pip's output into one string: it prints more than one
+# line, and -match on an array doesn't set $Matches.
+$pipVersionText = (& $VenvPython -m pip --version) | Out-String
 $pipVersion = [version]"0.0"
-if ($pipVersionText -match "^pip (\d+\.\d+)") { $pipVersion = [version]$Matches[1] }
+if ($pipVersionText -match "pip (\d+\.\d+)") { $pipVersion = [version]$Matches[1] }
 $pipArgs = @("-m", "pip", "install", "--upgrade", "pip", "--disable-pip-version-check")
 if ($pipVersion -lt [version]"24.2") { $pipArgs += "--use-feature=truststore" }
 Invoke-Checked $VenvPython $pipArgs
 
-# 3. Project + libraries (run through python.exe, never pip.exe, so
-#    Smart App Control can't block it)
-Write-Step "Installing the project and its libraries (first time takes a few minutes)"
-Invoke-Checked $VenvPython @("-m", "pip", "install", "--disable-pip-version-check", "-e", ("{0}[dev]" -f $Root))
+# 4. The program + libraries (through python.exe, never pip.exe, so Smart
+#    App Control can't block it). Editable install from the install
+#    folder's own src\, so the program finds data\, models\ and reports\
+#    right next to it.
+Write-Step "Installing PhishScan and its libraries (first time takes a few minutes)"
+Invoke-Checked $VenvPython @("-m", "pip", "install", "--disable-pip-version-check", "-e", $InstallDir)
 
-# 4. Data + model
+# 5. Data + model
 if ($SkipTraining) {
     Write-Step "Skipping data download and training (-SkipTraining)"
 } else {
@@ -177,42 +279,47 @@ if ($SkipTraining) {
     }
 }
 
-# 5. The one-word command
-Write-Step "Adding the '$CommandName' command to your PowerShell profile"
+# 6. The one-word command
 $escapedPython = $VenvPython.Replace("'", "''")
 $functionBody  = "& '$escapedPython' -m phishscan @args"
-$block = @(
-    $StartMarker,
-    "# Added by install.ps1 (PhishScan). Remove with: install.ps1 -Uninstall",
-    "function $CommandName { $functionBody }",
-    $EndMarker
-) -join "`r`n"
 
-foreach ($p in $ProfilePaths) {
-    [void](Remove-ProfileBlock $p)    # replace an older block, if any
-    $dir = Split-Path $p -Parent
-    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    $existing = ""
-    if (Test-Path $p) { $existing = [IO.File]::ReadAllText($p).TrimEnd() }
-    $content = if ($existing) { "$existing`r`n`r`n$block`r`n" } else { "$block`r`n" }
-    [IO.File]::WriteAllText($p, $content, (New-Object Text.UTF8Encoding $true))
-    Write-Host "    $p"
-}
+if ($SkipProfile) {
+    Write-Step "Not adding the command to your profile (-SkipProfile)"
+} else {
+    Write-Step "Adding the '$CommandName' command to your PowerShell profile"
+    $block = @(
+        $StartMarker,
+        "# Added by the PhishScan installer. Remove with: & '$($InstallDir.Replace("'", "''"))\install.ps1' -Uninstall",
+        "function $CommandName { $functionBody }",
+        $EndMarker
+    ) -join "`r`n"
 
-# Make the command work in this window right away, too.
-Set-Item -Path "function:global:$CommandName" -Value ([scriptblock]::Create($functionBody))
+    foreach ($p in $ProfilePaths) {
+        [void](Remove-ProfileBlock $p)    # replace an older block, if any
+        $dir = Split-Path $p -Parent
+        if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $existing = ""
+        if (Test-Path $p) { $existing = [IO.File]::ReadAllText($p).TrimEnd() }
+        $content = if ($existing) { "$existing`r`n`r`n$block`r`n" } else { "$block`r`n" }
+        [IO.File]::WriteAllText($p, $content, (New-Object Text.UTF8Encoding $true))
+        Write-Host "    $p"
+    }
 
-# Profiles only load if the execution policy allows local scripts.
-$policy = Get-ExecutionPolicy
-if ($policy -in @("Restricted", "AllSigned", "Undefined")) {
-    Write-Host ""
-    Write-Host "NOTE: your PowerShell execution policy is '$policy', so new windows" -ForegroundColor Yellow
-    Write-Host "won't load the '$CommandName' command. To allow your own scripts, run:" -ForegroundColor Yellow
-    Write-Host "    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" -ForegroundColor Yellow
+    # Make the command work in this window right away, too.
+    Set-Item -Path "function:global:$CommandName" -Value ([scriptblock]::Create($functionBody))
+
+    # Profiles only load if the execution policy allows local scripts.
+    $policy = Get-ExecutionPolicy
+    if ($policy -in @("Restricted", "AllSigned", "Undefined")) {
+        Write-Host ""
+        Write-Host "NOTE: your PowerShell execution policy is '$policy', so new windows" -ForegroundColor Yellow
+        Write-Host "won't load the '$CommandName' command. To allow your own scripts, run:" -ForegroundColor Yellow
+        Write-Host "    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" -ForegroundColor Yellow
+    }
 }
 
 Write-Host ""
-Write-Host "All done!" -ForegroundColor Green
+Write-Host "All done! PhishScan is installed in $InstallDir" -ForegroundColor Green
 Write-Host "  $CommandName                 start the website"
 Write-Host "  $CommandName <url>           check a URL in the terminal"
 Write-Host "  $CommandName help            all commands"
