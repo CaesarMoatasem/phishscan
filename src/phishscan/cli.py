@@ -196,13 +196,17 @@ def cmd_models() -> int:
             print(f"  {name}{mark}")
     print("\nClaude (Anthropic API, needs `ant auth login` or ANTHROPIC_API_KEY):")
     print(f"  {CLAUDE_MODEL}  (default; any Claude model id works with --model)")
-    print("""
-Pick a model for one scan:   phishscan <url> --model gemma4:12b
-Use Claude for one scan:     phishscan <url> --ai claude
-Change the defaults for good (then open a new PowerShell window):
-  [Environment]::SetEnvironmentVariable("PHISHSCAN_OLLAMA_MODEL", "gemma4:12b", "User")
-  [Environment]::SetEnvironmentVariable("PHISHSCAN_AI", "claude", "User")
-More models: https://ollama.com/library  (install with: ollama pull NAME)""")
+    print("\nPick a model for one scan:   phishscan <url> --model gemma4:12b")
+    print("Use Claude for one scan:     phishscan <url> --ai claude")
+    if os.name == "nt":
+        print("Change the defaults for good (then open a new PowerShell window):")
+        print('  [Environment]::SetEnvironmentVariable("PHISHSCAN_OLLAMA_MODEL", "gemma4:12b", "User")')
+        print('  [Environment]::SetEnvironmentVariable("PHISHSCAN_AI", "claude", "User")')
+    else:
+        print("Change the defaults for good (then open a new terminal):")
+        print("  echo 'export PHISHSCAN_OLLAMA_MODEL=gemma4:12b' >> ~/.bashrc")
+        print("  echo 'export PHISHSCAN_AI=claude' >> ~/.bashrc")
+    print("More models: https://ollama.com/library  (install with: ollama pull NAME)")
     return 0
 
 
@@ -246,17 +250,28 @@ def cmd_reports() -> int:
     print(f"Reports folder: {REPORTS_DIR}")
     if hasattr(os, "startfile"):
         os.startfile(REPORTS_DIR)  # opens it in File Explorer on Windows
+    else:
+        import shutil
+        import subprocess
+        opener = shutil.which("xdg-open") or shutil.which("open")  # Linux / macOS
+        if opener:
+            subprocess.Popen([opener, str(REPORTS_DIR)],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
 
 def cmd_uninstall() -> int:
-    # The PowerShell `phishscan` function handles "uninstall" itself, since
-    # the folder can't be deleted while Python runs from it. We only get
-    # here via `python -m phishscan uninstall`.
+    # The `phishscan` command (PowerShell function on Windows, launcher
+    # script on Linux) handles "uninstall" itself, since the folder can't
+    # be in use while it's deleted. We only get here via
+    # `python -m phishscan uninstall`.
     from phishscan.config import PROJECT_ROOT
-    script = PROJECT_ROOT / "uninstall.ps1"
-    print("To uninstall PhishScan, run this in PowerShell (not from Python):\n")
-    print(f'    & "{script}"\n')
+    if os.name == "nt":
+        print("To uninstall PhishScan, run this in PowerShell (not from Python):\n")
+        print(f'    & "{PROJECT_ROOT / "uninstall.ps1"}"\n')
+    else:
+        print("To uninstall PhishScan, run this in a terminal (not from Python):\n")
+        print(f'    bash "{PROJECT_ROOT / "uninstall.sh"}"\n')
     print("or simply:  phishscan uninstall")
     return 2
 

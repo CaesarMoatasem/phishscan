@@ -84,7 +84,9 @@ def ai_choices():
     else:
         match = next((n for n in installed if want_model in (n, n.removesuffix(":latest"))), None)
         pick = match or default_ollama_model(installed)
-        selected = f"ollama:{pick}" if pick else f"claude:{claude_model}"
+        # Without Ollama, don't silently switch to a cloud AI: start with
+        # "No AI analysis" unless the user chose Claude themselves.
+        selected = f"ollama:{pick}" if pick else "off"
     return options, selected
 
 

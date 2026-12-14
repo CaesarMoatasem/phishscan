@@ -100,9 +100,22 @@ def _find_font():
     for regular, bold in [("arial.ttf", "arialbd.ttf"), ("segoeui.ttf", "segoeuib.ttf")]:
         if (fonts / regular).exists() and (fonts / bold).exists():
             return fonts / regular, fonts / bold
-    for d in [Path("/usr/share/fonts/truetype/dejavu"), Path("/Library/Fonts")]:
-        if (d / "DejaVuSans.ttf").exists() and (d / "DejaVuSans-Bold.ttf").exists():
-            return d / "DejaVuSans.ttf", d / "DejaVuSans-Bold.ttf"
+    # Linux (DejaVu / Liberation / Noto, wherever the distro keeps them) and macOS.
+    pairs = [("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"),
+             ("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"),
+             ("NotoSans-Regular.ttf", "NotoSans-Bold.ttf"),
+             ("Arial.ttf", "Arial Bold.ttf")]
+    roots = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"),
+             Path.home() / ".local/share/fonts", Path("/Library/Fonts"),
+             Path("/System/Library/Fonts/Supplemental")]
+    for regular, bold in pairs:
+        for root in roots:
+            if not root.is_dir():
+                continue
+            r = next(root.rglob(regular), None)
+            b = next(root.rglob(bold), None)
+            if r and b:
+                return r, b
     return None
 
 

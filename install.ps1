@@ -29,8 +29,6 @@
             reports\logs\      training reports
             reports\pdf\       a PDF report of every scan
             reports\json\      the same reports as JSON
-            reports\pdf\       PDF report of every scan
-            reports\json\      the same reports as JSON
             LICENSE, NOTICE, README.md
 
     Then it downloads the datasets, trains the model and adds a `phishscan`

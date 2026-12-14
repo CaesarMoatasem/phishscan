@@ -55,6 +55,8 @@ large and reproducible) — see `.gitignore`.
 
 ## Quick install (Windows, one command)
 
+(On Linux? See [Quick install (Linux)](#quick-install-linux-one-command).)
+
 From the project folder in PowerShell:
 
 ```powershell
@@ -168,6 +170,41 @@ that contains `.git` (your cloned project) is never deleted.
 >   **Smart App Control** is blocking compiled library files (pandas,
 >   scikit-learn). Use WSL, another PC, or turn Smart App Control off.
 
+## Quick install (Linux, one command)
+
+Needs Python 3.9 or newer (on Ubuntu/Debian also `sudo apt install python3-venv`).
+From the project folder:
+
+```bash
+./install.sh
+```
+
+It works like the Windows installer: PhishScan goes into its own folder,
+**`~/PhishScan`**, with the same layout (`src/`, `.venv/`, `data/`,
+`models/`, `reports/pdf/`, `reports/json/`, ...). It downloads the
+datasets, trains the model, and adds a **`phishscan`** command (a small
+launcher in `~/.local/bin`, added to your PATH if needed). Open a new
+terminal, then every command above works the same way:
+
+```bash
+phishscan                          # start the website
+phishscan https://www.google.com   # check a URL, live AI analysis, PDF + JSON report
+phishscan models                   # AI models you can choose
+phishscan uninstall                # remove it again (asks first)
+```
+
+Options: `--dir /path` (install somewhere else), `--skip-training`
+(train later with `phishscan train`), `--command NAME` (another command
+name), `--no-command`. Running `./install.sh` again updates the program
+and keeps your data, model and reports. `uninstall.sh` in the PhishScan
+folder does the same as `phishscan uninstall`; add `--yes` to skip the
+question. A folder that contains `.git` (your cloned project) is never
+deleted.
+
+For the AI analysis on Linux, install Ollama with the command on
+[ollama.com/download](https://ollama.com/download), then for example
+`ollama pull gemma3`.
+
 ## Manual setup (any OS)
 
 ```bash
@@ -228,6 +265,8 @@ phishing_url_detector/
 │   └── diagrams/                 # UML class / communication / classification diagrams
 ├── install.ps1                   # one-command Windows installer
 ├── uninstall.ps1                 # removes PhishScan (same as `phishscan uninstall`)
+├── install.sh                    # one-command Linux installer
+├── uninstall.sh                  # removes PhishScan on Linux
 ├── pyproject.toml
 ├── requirements.txt
 ├── LICENSE                       # Apache License 2.0
