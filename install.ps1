@@ -52,6 +52,8 @@
 
 .PARAMETER Uninstall
     Remove the command and delete the install folder (asks first).
+    Easier: run `phishscan uninstall`, or uninstall.ps1 in the install
+    folder. A folder containing .git (a source checkout) is never deleted.
 
 .PARAMETER Force
     With -Uninstall: don't ask before deleting the install folder.
@@ -88,12 +90,13 @@ $StartMarker = "# >>> phishscan >>>"
 $EndMarker   = "# <<< phishscan <<<"
 
 # Files and folders that make up the installed program.
-$ProgramFiles = @("pyproject.toml", "requirements.txt", "LICENSE", "NOTICE", "README.md", "install.ps1")
+$ProgramFiles = @("pyproject.toml", "requirements.txt", "LICENSE", "NOTICE", "README.md", "install.ps1", "uninstall.ps1")
 $DataFolders  = @("data", "models", "reports\figures", "reports\logs")
 
 # Profiles for both Windows PowerShell 5.1 and PowerShell 7, so the
 # command works in whichever one you open.
 $Documents = [Environment]::GetFolderPath("MyDocuments")
+if ($env:PHISHSCAN_PROFILE_ROOT) { $Documents = $env:PHISHSCAN_PROFILE_ROOT }   # for testing
 $ProfilePaths = @(
     (Join-Path $Documents "WindowsPowerShell\profile.ps1"),
     (Join-Path $Documents "PowerShell\profile.ps1")
@@ -160,31 +163,52 @@ function Copy-IfMissing([string]$From, [string]$To) {
 
 # ---------------------------------------------------------------- uninstall
 if ($Uninstall) {
-    Write-Step "Removing the '$CommandName' command from your PowerShell profile"
+    # Safety: never delete a source checkout (your cloned project).
+    $isCheckout   = Test-Path (Join-Path $InstallDir ".git")
+    $deleteFolder = (-not $isCheckout) -and (Test-Path $InstallDir)
+
+    Write-Host "PhishScan - uninstall" -ForegroundColor Green
+    Write-Host "This will:"
+    Write-Host "  - remove the '$CommandName' command from PowerShell"
+    if ($deleteFolder) {
+        Write-Host "  - DELETE $InstallDir" -ForegroundColor Yellow
+        Write-Host "    (the program, its data, trained model and reports)" -ForegroundColor Yellow
+    } elseif ($isCheckout) {
+        Write-Host "  (keep $InstallDir - it's a source checkout with .git)"
+    }
+
+    if (-not $Force) {
+        $answer = Read-Host "Continue? [y/N]"
+        if ($answer -notmatch "^(y|yes)$") {
+            Write-Host "Cancelled - nothing was changed."
+            return
+        }
+    }
+
+    Write-Step "Removing the '$CommandName' command"
     $removed = $false
     foreach ($p in $ProfilePaths) {
         if (Remove-ProfileBlock $p) { Write-Host "    removed from $p"; $removed = $true }
     }
-    if (Test-Path "function:global:$CommandName") { Remove-Item "function:global:$CommandName" }
-    if (-not $removed) { Write-Host "    nothing to remove" }
-
-    if ($InPlace) {
-        Write-Host "    (installed in the source folder itself - leaving its files alone)"
-    } elseif (Test-Path $InstallDir) {
-        Write-Step "Deleting $InstallDir"
-        Write-Host "    This deletes the program AND its data, trained model and reports." -ForegroundColor Yellow
-        $answer = "y"
-        if (-not $Force) { $answer = Read-Host "    Delete this folder? [y/N]" }
-        if ($answer -match "^(y|yes)$") {
-            Set-Location $HOME   # can't delete the folder we're standing in
-            Remove-Item -LiteralPath $InstallDir -Recurse -Force
-            Write-Host "    deleted"
-        } else {
-            Write-Host "    kept"
+    if (-not $removed) { Write-Host "    not found in your profile" }
+    # PowerShell can't delete a function while it is running (this runs
+    # from inside `phishscan uninstall`), so replace it for this window.
+    # New windows won't have the command at all.
+    if (Test-Path "function:global:$CommandName") {
+        Set-Item -Path "function:global:$CommandName" -Value {
+            Write-Host "PhishScan has been uninstalled."
         }
     }
+
+    if ($deleteFolder) {
+        Write-Step "Deleting $InstallDir"
+        Set-Location $HOME   # can't delete the folder we're standing in
+        Remove-Item -LiteralPath $InstallDir -Recurse -Force
+        Write-Host "    deleted"
+    }
+
     Write-Host ""
-    Write-Host "Done." -ForegroundColor Green
+    Write-Host "PhishScan has been uninstalled." -ForegroundColor Green
     return
 }
 
@@ -280,8 +304,12 @@ if ($SkipTraining) {
 }
 
 # 6. The one-word command
-$escapedPython = $VenvPython.Replace("'", "''")
-$functionBody  = "& '$escapedPython' -m phishscan @args"
+$escapedPython    = $VenvPython.Replace("'", "''")
+$escapedUninstall = (Join-Path $InstallDir "uninstall.ps1").Replace("'", "''")
+# `phishscan uninstall` is handled here in PowerShell, not in Python: the
+# folder can't be deleted while Python is running from its .venv.
+$functionBody = "if (`$args.Count -gt 0 -and `$args[0] -eq 'uninstall') { & '$escapedUninstall'; return }; " +
+                "& '$escapedPython' -m phishscan @args"
 
 if ($SkipProfile) {
     Write-Step "Not adding the command to your profile (-SkipProfile)"
@@ -289,7 +317,7 @@ if ($SkipProfile) {
     Write-Step "Adding the '$CommandName' command to your PowerShell profile"
     $block = @(
         $StartMarker,
-        "# Added by the PhishScan installer. Remove with: & '$($InstallDir.Replace("'", "''"))\install.ps1' -Uninstall",
+        "# Added by the PhishScan installer. Remove with: phishscan uninstall",
         "function $CommandName { $functionBody }",
         $EndMarker
     ) -join "`r`n"
@@ -323,4 +351,5 @@ Write-Host "All done! PhishScan is installed in $InstallDir" -ForegroundColor Gr
 Write-Host "  $CommandName                 start the website"
 Write-Host "  $CommandName <url>           check a URL in the terminal"
 Write-Host "  $CommandName help            all commands"
+Write-Host "  $CommandName uninstall       remove PhishScan from this computer"
 Write-Host ""

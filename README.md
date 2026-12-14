@@ -90,11 +90,18 @@ phishscan help                              # all commands
 Options: `-InstallDir D:\Tools\PhishScan` (install somewhere else),
 `-SkipTraining` (train later with `phishscan train`).
 Running the installer again updates the program and keeps your data,
-model and reports. Uninstall (removes the command and the folder):
+model and reports.
+
+### Uninstall
 
 ```powershell
-& "$HOME\PhishScan\install.ps1" -Uninstall
+phishscan uninstall
 ```
+
+This removes the `phishscan` command and deletes the PhishScan folder
+(program, data, trained model and reports). It asks before deleting.
+You can also run `uninstall.ps1` inside the PhishScan folder. A folder
+that contains `.git` (your cloned project) is never deleted.
 
 > **Troubleshooting**
 > - *"running scripts is disabled"*: run
@@ -162,6 +169,7 @@ phishing_url_detector/
 │   ├── MODEL_COMPARISON.md
 │   └── diagrams/                 # UML class / communication / classification diagrams
 ├── install.ps1                   # one-command Windows installer
+├── uninstall.ps1                 # removes PhishScan (same as `phishscan uninstall`)
 ├── pyproject.toml
 ├── requirements.txt
 ├── LICENSE                       # Apache License 2.0

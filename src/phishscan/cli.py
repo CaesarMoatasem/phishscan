@@ -23,6 +23,7 @@ The `phishscan` command.
     phishscan download         download the training datasets into data/
     phishscan compare          compare RandomForest / XGBoost / LightGBM / SVM
     phishscan help             show this help
+    phishscan uninstall        remove PhishScan from this computer
 
 Exit codes when checking URLs: 0 = all legitimate, 1 = phishing found,
 2 = error (for example, the model has not been trained yet).
@@ -36,7 +37,7 @@ import webbrowser
 
 from phishscan import __version__
 
-COMMANDS = {"web", "train", "download", "compare", "help"}
+COMMANDS = {"web", "train", "download", "compare", "help", "uninstall"}
 
 USAGE = """\
 PhishScan - phishing URL detection
@@ -48,6 +49,7 @@ Usage:
   phishscan download           download the training datasets into data/
   phishscan compare            compare RandomForest / XGBoost / LightGBM / SVM
   phishscan help               show this help
+  phishscan uninstall          remove PhishScan from this computer
 
 Options for the website:
   --port N        port to use (default 5000)
@@ -137,6 +139,18 @@ def cmd_compare() -> int:
     return 0
 
 
+def cmd_uninstall() -> int:
+    # The PowerShell `phishscan` function handles "uninstall" itself, since
+    # the folder can't be deleted while Python runs from it. We only get
+    # here via `python -m phishscan uninstall`.
+    from phishscan.config import PROJECT_ROOT
+    script = PROJECT_ROOT / "uninstall.ps1"
+    print("To uninstall PhishScan, run this in PowerShell (not from Python):\n")
+    print(f'    & "{script}"\n')
+    print("or simply:  phishscan uninstall")
+    return 2
+
+
 # ------------------------------------------------------------------- main
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -167,7 +181,12 @@ def main(argv=None) -> int:
             return 2
         return cmd_web(args.port, not args.no_browser)
 
-    return {"train": cmd_train, "download": cmd_download, "compare": cmd_compare}[command]()
+    return {
+        "train": cmd_train,
+        "download": cmd_download,
+        "compare": cmd_compare,
+        "uninstall": cmd_uninstall,
+    }[command]()
 
 
 if __name__ == "__main__":
