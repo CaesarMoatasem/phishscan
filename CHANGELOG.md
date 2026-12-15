@@ -6,7 +6,26 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `phishscan doctor`: checks the model, the data, the internet connection,
+  your API keys and Ollama, and says how to fix what's missing.
+- `--json` prints the results as JSON for scripts; checking several links
+  ends with a one-line-per-link summary; a progress line shows which link
+  is being checked; a mistyped command gets a suggestion.
+- The Linux/macOS installer checks your computer first (system, Python,
+  disk space, an older install, Ollama), shows 8 numbered steps with the
+  long output in `install.log`, and offers to install Ollama and download
+  a model (`--with-ollama`, `--no-ollama`, `--ollama-model NAME`).
+- `phishscan config get NAME`.
+
 ### Changed
+
+- On Linux and macOS PhishScan now lives in `~/.phishscan`. An install in
+  `~/PhishScan` is moved there automatically, with its data, reports and
+  settings. The cloned folder can be deleted after installing.
+- Clearer `phishscan help`, grouped into commands and options.
+- `phishscan models` suggests `phishscan config set` to change defaults.
 
 - When a check decides the verdict, a label (`Trusted site`, `Established
   site`, `Imitates a famous site`, `On a phishing list`) is shown instead

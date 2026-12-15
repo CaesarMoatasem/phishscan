@@ -60,7 +60,8 @@ PhishScan installs into its own folder and adds a `phishscan` command.
 The installer creates a Python environment, downloads the training data
 (about 120 MB), and trains the model (about 2 minutes, roughly 1.5 GB of
 memory). Running the installer again updates PhishScan and keeps your
-data, model, reports and settings.
+data, model, reports and settings. After installing, you can delete the
+folder you cloned: PhishScan runs from its own folder.
 
 ### Windows
 
@@ -88,14 +89,58 @@ cd phishscan
 ./install.sh
 ```
 
-Then open a **new** terminal. Options: `--dir PATH`, `--skip-training`,
-`--command NAME`, `--no-command`.
+The installer first checks your computer (system, Python, disk space, an
+older install, Ollama), then works through 8 numbered steps. Long output
+goes to `~/.phishscan/install.log`, so the screen stays readable:
+
+```
+Checking your computer
+  ✓ macOS 15.2 (arm64)
+  ✓ Python 3.13.1 (/opt/homebrew/bin/python3.13)
+  ✓ Disk space: 212 GB free
+  ✓ Installing into /Users/you/.phishscan
+    Ollama: not installed (optional, for the AI explanations - offered at the end)
+
+[1/8] Program files
+  ✓ copied the program to /Users/you/.phishscan
+[2/8] Python environment
+  ✓ creating /Users/you/.phishscan/.venv (3s)
+[3/8] Libraries (first time: a few minutes)
+  ✓ installing PhishScan and its libraries (46s)
+...
+[8/8] AI explanations (optional): Ollama
+  Install Ollama now? [Y/n]
+```
+
+**Ollama** (for the AI explanations) is optional. If it's missing, the
+installer offers to install it: on macOS with Homebrew, on Linux with
+Ollama's official installer, which may ask for your password. If Ollama
+has no model yet, it offers to download `gemma3` (about 3 GB) and makes
+it the default. Without a keyboard (scripts, CI) it never installs
+anything you didn't ask for.
+
+Then open a **new** terminal and run `phishscan doctor` to check
+everything. Options:
+
+| Option | What it does |
+|---|---|
+| `--with-ollama` | install Ollama and a model without asking |
+| `--no-ollama` | don't check for or offer Ollama |
+| `--ollama-model NAME` | the model to download (default `gemma3`) |
+| `--skip-training` | skip the download and training (later: `phishscan train`) |
+| `--dir PATH` | install somewhere else |
+| `--command NAME` / `--no-command` | another command name / no command |
+
+An install from an older version in `~/PhishScan` is moved to
+`~/.phishscan` automatically, with your data, reports and settings.
 
 ### What gets installed
 
 ```
-PhishScan/                 C:\Users\<you>\PhishScan   or   ~/PhishScan
+~/.phishscan/              Linux and macOS (hidden folder)
+C:\Users\<you>\PhishScan\  Windows
 ├── .env                   your settings and API keys
+├── install.log            what the last install did (Linux and macOS)
 ├── src/phishscan/         the program
 ├── .venv/                 Python and its libraries
 ├── data/                  training datasets, cached phishing lists
@@ -124,6 +169,8 @@ phishscan URL1 URL2 URL3                   # several at once
 phishscan https://example.com --no-ai      # without the AI explanation (fast)
 phishscan https://example.com --offline    # without the online checks
 phishscan https://example.com --no-report  # don't save PDF/JSON
+phishscan URL1 URL2 --json > results.json  # results as JSON, for scripts
+phishscan doctor                           # check that everything works
 phishscan reports                          # open the reports folder
 phishscan config                           # settings and API keys
 phishscan models                           # which AI models you can use
@@ -131,9 +178,31 @@ phishscan --version                        # version and model details
 phishscan help                             # everything else
 ```
 
-When checking URLs in a terminal, the exit code is `0` if all are
-legitimate, `1` if any is phishing, and `2` on an error, so PhishScan can
-be used in scripts.
+Checking several links ends with a summary:
+
+```
+  Summary
+    ✓ LEGITIMATE  Trusted site              https://github.com/login
+    ✗ PHISHING    Imitates a famous site    https://www.ydoutube.com
+  2 links checked: 1 phishing, 1 legitimate.
+```
+
+`phishscan doctor` checks the model, the data, the internet connection,
+your API keys and Ollama, and says how to fix anything that's missing:
+
+```
+  ✓  Model: trained 2026-12-15, accuracy 92.0% on unseen websites
+  ✓  Lists for the checks: famous sites, public suffixes, shared hosting
+  ✓  Internet: reachable (needed for the online checks)
+  !  Google Safe Browsing key: not set
+       free, makes the phishing-list check stronger - see README ...
+  ✓  Ollama: running, 1 model(s), using gemma3
+```
+
+The exit code is `0` if all links are legitimate, `1` if any is phishing,
+and `2` on an error, so PhishScan can be used in scripts. A mistyped
+command gets a suggestion (`phishscan docter` → *did you mean
+`phishscan doctor`?*).
 
 **The website** (`phishscan`) runs only on your computer, at
 http://127.0.0.1:5000. Paste a link to see the verdict and the checks;
@@ -160,7 +229,8 @@ isn't available, the scan and the report still work.
 ## Settings and API keys
 
 All settings live in **one file, `.env`, in the PhishScan folder**
-(`C:\Users\<you>\PhishScan\.env` or `~/PhishScan/.env`). The installer
+(`~/.phishscan/.env` on Linux and macOS, `C:\Users\<you>\PhishScan\.env`
+on Windows). The installer
 creates it with every setting explained. Change it in whichever way you
 like:
 

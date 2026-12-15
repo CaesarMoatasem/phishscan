@@ -357,6 +357,7 @@ Write-Host "All done! PhishScan is installed in $InstallDir" -ForegroundColor Gr
 Write-Host "  $CommandName                 start the website"
 Write-Host "  $CommandName <url>           check a URL in the terminal"
 Write-Host "  $CommandName help            all commands"
+Write-Host "  $CommandName doctor          check that everything works"
 Write-Host "  $CommandName config          settings and API keys"
 Write-Host "  $CommandName uninstall       remove PhishScan from this computer"
 Write-Host ""

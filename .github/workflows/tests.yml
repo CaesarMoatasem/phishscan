@@ -50,17 +50,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install with install.sh
-        run: ./install.sh --skip-training --yes
-      - name: The phishscan command works
+      - name: Pretend an older install exists in ~/PhishScan
         run: |
+          mkdir -p ~/PhishScan/src/phishscan ~/PhishScan/reports/pdf
+          echo "an old report" > ~/PhishScan/reports/pdf/old.pdf
+          printf 'PHISHSCAN_AI=claude\n' > ~/PhishScan/.env
+      - name: Install with install.sh
+        run: ./install.sh --skip-training --no-ollama
+      - name: The old install was moved to ~/.phishscan
+        run: |
+          test -f ~/.phishscan/reports/pdf/old.pdf
+          grep -q '^PHISHSCAN_AI=claude' ~/.phishscan/.env
+          test ! -e ~/PhishScan
+      - name: PhishScan works after the cloned folder is gone
+        run: |
+          mv "$GITHUB_WORKSPACE" "$RUNNER_TEMP/clone-moved-away"
+          mkdir -p "$GITHUB_WORKSPACE"
+          cd ~
           ~/.local/bin/phishscan --version
-          ~/.local/bin/phishscan config
-          test -f ~/PhishScan/.env
+          ~/.local/bin/phishscan help
+          ~/.local/bin/phishscan config get PHISHSCAN_AI
+          ~/.local/bin/phishscan doctor || true    # no model yet: --skip-training
       - name: Uninstall
         run: |
           ~/.local/bin/phishscan uninstall --yes
-          test ! -d ~/PhishScan
+          test ! -d ~/.phishscan
           test ! -e ~/.local/bin/phishscan
 
   install-windows:
@@ -95,7 +109,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install, download the datasets and train
-        run: ./install.sh --yes
+        run: ./install.sh --no-ollama
+      - name: phishscan doctor
+        run: ~/.local/bin/phishscan doctor
       - name: Scan real and fake URLs (offline checks)
         run: |
           set +e
@@ -105,10 +121,13 @@ jobs:
           [ $? -eq 1 ] || { echo "ydoutube.com should be phishing"; exit 1; }
           ~/.local/bin/phishscan http://paypal-secure-login.verify-account.com/update --no-ai --offline
           [ $? -eq 1 ] || { echo "the PayPal lookalike should be phishing"; exit 1; }
-          ls ~/PhishScan/reports/pdf/*.pdf
+          ls ~/.phishscan/reports/pdf/*.pdf
+          ~/.local/bin/phishscan https://github.com/login https://www.ydoutube.com --offline --json || true
       - name: Keep the training log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: training-log
-          path: ~/PhishScan/reports/logs/
+          path: |
+            ~/.phishscan/reports/logs/
+            ~/.phishscan/install.log

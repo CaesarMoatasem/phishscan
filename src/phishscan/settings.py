@@ -19,7 +19,7 @@ PhishScan's settings and API keys live in one plain-text file, .env, in
 the folder PhishScan is installed in:
 
     Windows:       C:\\Users\\<you>\\PhishScan\\.env
-    Linux / macOS: ~/PhishScan/.env
+    Linux / macOS: ~/.phishscan/.env
 
 Edit it with any text editor, with `phishscan config`, or on the website's
 Settings page. Each line is NAME=value; lines starting with # are notes.
