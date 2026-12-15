@@ -25,7 +25,7 @@ Every scan can be saved as a PDF and JSON report.
 $ phishscan https://www.ydoutube.com --no-ai
 
   URL:        https://www.ydoutube.com
-  Verdict:    PHISHING  (95.0% confidence)
+  Verdict:    PHISHING  (Imitates a famous site)
               decided by the checks: imitates a famous website (the model alone said Legitimate, 95.5%)
   Checks:
     1. [ok] HTTP or HTTPS
@@ -241,6 +241,19 @@ Popularity never vouches for pages that anyone can publish:
   (`google.com/url?q=https://...`) are judged by where they lead.
 
 The model's own answer is always shown next to the final one.
+
+**What the number or label next to the verdict means:**
+
+| Shown | Meaning |
+|---|---|
+| `87.3% confidence` | the model decided; the number is how sure it is (50% = a coin flip, 100% = certain) |
+| `Trusted site` | one of the ~1,000 most popular sites, on no phishing list |
+| `Established site` | a known site, years old, valid certificate, on no list |
+| `Imitates a famous site` | a lookalike of a popular site |
+| `On a phishing list` | listed by OpenPhish, Phishing.Database or Google Safe Browsing |
+
+The labels replace a percentage because the checks give evidence, not a
+probability.
 
 ## The model
 

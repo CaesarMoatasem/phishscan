@@ -136,12 +136,18 @@ def predict_url(model, url: str) -> dict:
     }
 
 
-# Confidence shown when a check, not the model, decides the verdict.
-CHECK_CONFIDENCE = {"listed on a public phishing list": 99.0,
-                    "imitates a famous website": 95.0,
-                    "one of the most popular websites, on no phishing list": 95.0,
-                    "an established, well-known website with a valid "
-                    "certificate and on no phishing list": 85.0}
+# When a check, not the model, decides the verdict, a label is shown
+# instead of a percentage: the checks give evidence, not a probability.
+CHECK_LABELS = {"listed on a public phishing list": "On a phishing list",
+                "imitates a famous website": "Imitates a famous site",
+                "one of the most popular websites, on no phishing list": "Trusted site",
+                "an established, well-known website with a valid "
+                "certificate and on no phishing list": "Established site"}
+
+
+def confidence_text(r: dict) -> str:
+    """'Trusted site' when a check decided, otherwise '87.3% confidence'."""
+    return r.get("label") or f"{r['confidence']}% confidence"
 
 
 def scan_url(model, url: str, online: bool = True) -> dict:
@@ -150,7 +156,10 @@ def scan_url(model, url: str, online: bool = True) -> dict:
     A URL on a phishing list or imitating a famous site is Phishing even if
     the model said Legitimate, and a trusted top site (github.com/login) is
     Legitimate even if the model said Phishing. The model's own answer stays
-    in model_verdict / model_confidence, and decided_by says why.
+    in model_verdict / model_confidence. When a check decides, "label" says
+    which kind of evidence it was ("Trusted site") and "confidence" is None,
+    as the checks don't give a probability; decided_by says why when the
+    checks changed the model's verdict.
     """
     from phishscan.investigate import investigate, summarize
 
@@ -159,10 +168,11 @@ def scan_url(model, url: str, online: bool = True) -> dict:
     decided, reason, flags = summarize(r["checks"])
     r["red_flags"] = flags + [f for f in r["red_flags"] if f not in flags]
     r["model_verdict"], r["model_confidence"] = r["verdict"], r["confidence"]
-    r["decided_by"] = None
-    if decided and decided != r["verdict"]:
-        r.update(verdict=decided, is_legit=decided == "Legitimate",
-                 confidence=CHECK_CONFIDENCE[reason], decided_by=reason)
+    r["decided_by"], r["label"] = None, None
+    if decided:
+        r.update(label=CHECK_LABELS[reason], confidence=None)
+        if decided != r["verdict"]:
+            r.update(verdict=decided, is_legit=decided == "Legitimate", decided_by=reason)
     return r
 
 

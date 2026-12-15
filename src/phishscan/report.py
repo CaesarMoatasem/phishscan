@@ -211,7 +211,8 @@ def write_pdf(report: dict, path: Path) -> None:
 
         color = GREEN if r["is_legit"] else RED
         pdf.font(14, bold=True, color=color)
-        pdf.cell(0, 8, pdf.txt(f"{r['verdict'].upper()}   ({r['confidence']}% confidence)"),
+        how = r.get("label") or f"{r['confidence']}% confidence"
+        pdf.cell(0, 8, pdf.txt(f"{r['verdict'].upper()}   ({how})"),
                  new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
         if r.get("decided_by"):

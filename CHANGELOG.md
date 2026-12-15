@@ -4,6 +4,15 @@ All notable changes to PhishScan. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- When a check decides the verdict, a label (`Trusted site`, `Established
+  site`, `Imitates a famous site`, `On a phishing list`) is shown instead
+  of a fixed percentage, in the terminal, on the website and in reports.
+  The JSON report has it in `label`, with `confidence` set to `null`.
+
 ## [1.0.0] - 2026-12-15
 
 The first stable release.

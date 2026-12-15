@@ -216,3 +216,24 @@ def test_trusted_site_overrules_model(monkeypatch):
     r = predict.scan_url(None, "https://github.com/login", online=False)
     assert r["verdict"] == "Legitimate" and r["is_legit"]
     assert r["model_verdict"] == "Phishing" and "most popular" in r["decided_by"]
+
+
+def test_checks_show_a_label_instead_of_a_percentage(monkeypatch):
+    from phishscan import predict
+    monkeypatch.setattr(predict, "predict_url", lambda m, u: {
+        "url": u, "verdict": "Legitimate", "is_legit": True, "confidence": 97.1,
+        "red_flags": [], "features": {}})
+    r = predict.scan_url(None, "https://github.com/login", online=False)
+    # The checks agree with the model: the label still says why it's safe.
+    assert r["label"] == "Trusted site" and r["confidence"] is None
+    assert r["decided_by"] is None and r["model_confidence"] == 97.1
+    assert predict.confidence_text(r) == "Trusted site"
+
+    r = predict.scan_url(None, "https://www.ydoutube.com", online=False)
+    assert r["label"] == "Imitates a famous site" and r["verdict"] == "Phishing"
+
+    r = predict.scan_url(None, "https://quiet-bakery-shop.net/menu", online=False)
+    assert r["label"] is None and predict.confidence_text(r) == "97.1% confidence"
+
+    report = build_report([r])
+    assert json.loads(json.dumps(report))["results"][0]["confidence"] == 97.1

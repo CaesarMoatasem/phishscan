@@ -114,6 +114,7 @@ def _user_prompt(results: list) -> str:
             "number": i,
             "url": r["url"],
             "final_verdict": r["verdict"],
+            "final_label": r.get("label"),
             "decided_by": r.get("decided_by"),
             "model_verdict": r.get("model_verdict", r["verdict"]),
             "model_confidence_percent": r.get("model_confidence", r["confidence"]),

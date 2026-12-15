@@ -55,7 +55,7 @@
     <div class="verdict__row">
       <span class="verdict__dot"></span>
       <span class="verdict__label">{{ 'CLEAR' if result.is_legit else 'THREAT DETECTED' }}</span>
-      <span class="verdict__confidence">{{ result.confidence }}% confidence</span>
+      <span class="verdict__confidence">{{ result.label or (result.confidence ~ '% confidence') }}</span>
     </div>
     <div class="verdict__title">{{ result.verdict }}</div>
     {% if result.decided_by %}

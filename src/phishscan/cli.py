@@ -114,10 +114,11 @@ CHECK_MARKS = {"ok": ("[ok]", "32"), "info": ("[i] ", "36"), "warn": ("[!] ", "3
 def print_result(r: dict) -> None:
     print()
     print(f"  URL:        {r['url']}")
+    how = r.get("label") or f"{r['confidence']}% confidence"
     if r["is_legit"]:
-        print(f"  Verdict:    {_c('LEGITIMATE', '1;32')}  ({r['confidence']}% confidence)")
+        print(f"  Verdict:    {_c('LEGITIMATE', '1;32')}  ({how})")
     else:
-        print(f"  Verdict:    {_c('PHISHING', '1;31')}  ({r['confidence']}% confidence)")
+        print(f"  Verdict:    {_c('PHISHING', '1;31')}  ({how})")
     if r.get("decided_by"):
         print(_c(f"              decided by the checks: {r['decided_by']} "
                  f"(the model alone said {r['model_verdict']}, {r['model_confidence']}%)", "33"))
