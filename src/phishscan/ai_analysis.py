@@ -174,10 +174,50 @@ def _match_model(wanted: str, installed: list):
     return None
 
 
+def _http_error_text(e: urllib.error.HTTPError) -> str:
+    """The error the server sent back with an HTTP error, not just its code:
+    "HTTP Error 400: Bad Request" alone doesn't say what was wrong."""
+    try:
+        body = e.read().decode("utf-8", "replace").strip()
+    except Exception:
+        body = ""
+    try:
+        detail = json.loads(body).get("error", body)
+        if isinstance(detail, dict):
+            detail = detail.get("message") or json.dumps(detail)
+    except (ValueError, AttributeError):
+        detail = body
+    detail = str(detail or "").strip()[:500]
+    return f"HTTP {e.code} {e.reason}" + (f": {detail}" if detail else "")
+
+
+def _ollama_capabilities(model: str):
+    """What an installed model can do ("completion", "thinking", "embedding",
+    ...), or None if this Ollama doesn't say (older versions)."""
+    try:
+        with _ollama_request("/api/show", {"model": model}) as resp:
+            caps = json.load(resp).get("capabilities")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return caps if isinstance(caps, list) else None
+
+
+def _can_chat(model: str) -> bool:
+    """False for embedding-only models (nomic-embed-text, embeddinggemma, ...):
+    Ollama answers a chat request to them with 400 Bad Request."""
+    caps = _ollama_capabilities(model)
+    if caps is None:
+        return "embed" not in model.lower()
+    return "completion" in caps
+
+
 def default_ollama_model(installed: list) -> str:
     wanted = os.environ.get("PHISHSCAN_OLLAMA_MODEL", "").strip()
     if wanted and _match_model(wanted, installed):
         return _match_model(wanted, installed)
+    for name in installed:
+        if _can_chat(name):
+            return name
     return installed[0] if installed else ""
 
 
@@ -191,16 +231,27 @@ def _ollama_stream(model: str, results: list, on_text) -> str:
         ],
         "options": {"temperature": 0.2},
     }
+    if "thinking" in (_ollama_capabilities(model) or []):
+        body["think"] = False  # answer straight away, no hidden reasoning
+
+    # Loading a big model can take a while before the first word arrives.
     try:
-        with _ollama_request("/api/show", {"model": model}) as resp:
-            if "thinking" in json.load(resp).get("capabilities", []):
-                body["think"] = False  # answer straight away, no hidden reasoning
-    except (urllib.error.URLError, OSError, ValueError):
-        pass
+        resp = _ollama_request("/api/chat", body, timeout=600)
+    except urllib.error.HTTPError as e:
+        error = _http_error_text(e)
+        if "think" in body and "think" in error.lower():
+            # Some models (gpt-oss, for one) take only think levels, not
+            # false: ask again and let the model decide.
+            del body["think"]
+            try:
+                resp = _ollama_request("/api/chat", body, timeout=600)
+            except urllib.error.HTTPError as e2:
+                raise AIUnavailable(_ollama_refused(model, _http_error_text(e2)))
+        else:
+            raise AIUnavailable(_ollama_refused(model, error))
 
     parts = []
-    # Loading a big model can take a while before the first word arrives.
-    with _ollama_request("/api/chat", body, timeout=600) as resp:
+    with resp:
         for line in resp:
             if not line.strip():
                 continue
@@ -215,6 +266,15 @@ def _ollama_stream(model: str, results: list, on_text) -> str:
             if chunk.get("done"):
                 break
     return "".join(parts)
+
+
+def _ollama_refused(model: str, error: str) -> str:
+    hint = ""
+    if "does not support" in error or "embed" in model.lower():
+        hint = (" This model can't write text (it may be an embedding model). Pick "
+                "another with --model NAME, or set a default with "
+                "`phishscan config set PHISHSCAN_OLLAMA_MODEL NAME` (see: phishscan models).")
+    return f"Ollama refused the request for '{model}' ({error}).{hint}"
 
 
 # ------------------------------------------------------------------ Claude
@@ -253,7 +313,8 @@ def _claude_stream(model: str, results: list, on_text) -> str:
     except anthropic.RateLimitError:
         raise AIUnavailable("Claude rate limit reached. Try again later.")
     except anthropic.APIStatusError as e:
-        raise AIUnavailable(f"Claude API error ({e.status_code}).")
+        detail = getattr(e, "message", "") or str(e)
+        raise AIUnavailable(f"Claude API error ({e.status_code}): {detail[:500]}")
     except anthropic.APIConnectionError:
         raise AIUnavailable("Couldn't reach the Claude API (no internet?).")
     except anthropic.AnthropicError as e:
@@ -293,7 +354,12 @@ def resolve(provider: str = None, model: str = None) -> tuple:
                                 f"with `ollama pull {model}`, or pick one of: "
                                 + ", ".join(installed))
         return provider, found
-    return provider, default_ollama_model(installed)
+    chosen = default_ollama_model(installed)
+    if not _can_chat(chosen):
+        raise AIUnavailable(f"The Ollama model '{chosen}' can't write text (it's an "
+                            "embedding model). Install a chat model, for example: "
+                            "ollama pull gemma3")
+    return provider, chosen
 
 
 def analyze(results: list, on_text=None, provider: str = None, model: str = None) -> dict:
@@ -309,6 +375,8 @@ def analyze(results: list, on_text=None, provider: str = None, model: str = None
         text = _plain(stream(model, results, on_text))
     except AIUnavailable as e:
         return {"error": f"AI analysis unavailable: {e}"}
+    except urllib.error.HTTPError as e:
+        return {"error": f"AI analysis failed: {_http_error_text(e)}"}
     except (urllib.error.URLError, OSError, ValueError) as e:
         return {"error": f"AI analysis failed: {e}"}
 

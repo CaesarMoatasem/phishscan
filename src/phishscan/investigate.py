@@ -313,9 +313,21 @@ def check_dns(host: str):
         return _check(4, name, "skipped", "The DNS lookup didn't answer in time."), []
     bad = [ip for ip in ips if not ipaddress.ip_address(ip).is_global]
     if bad:
-        return _check(4, name, "warn",
-                      f"{host} points to a private/local address ({', '.join(bad)}), "
-                      "not to a public website."), ips
+        # A real public site never resolves to 127.0.0.1, ::1, 0.0.0.0 or a
+        # private range. Networks and internet providers that block a site
+        # through DNS answer exactly like that (often with the address of
+        # their own "blocked" page next to it), so none of the addresses
+        # can be trusted to be the site's real server.
+        others = [ip for ip in ips if ip not in bad]
+        extra = (f" It also gave {', '.join(others[:3])}, which is probably the "
+                 "provider's own block page, not the site's server.") if others else ""
+        c = _check(4, name, "warn",
+                   f"{host} points to a private/local address ({', '.join(bad)}), not to "
+                   "a public website. This usually means your network or internet "
+                   "provider blocks the site through DNS (a 'sinkhole'), so its real "
+                   f"address can't be seen from here.{extra}")
+        c["blocked"] = True
+        return c, ips
     shown = ", ".join(ips[:3]) + (" ..." if len(ips) > 3 else "")
     return _check(4, name, "ok", f"{host} exists and points to {shown}."), ips
 
@@ -327,10 +339,17 @@ def _vcard_name(entity: dict):
     return None
 
 
-def check_ip_owner(ips: list):
+def check_ip_owner(ips: list, blocked: bool = False):
     name = "Who runs the server (IP owner)"
     if not ips:
         return _check(5, name, "skipped", "No IP address to look up.")
+    if blocked:
+        # Looking up the other address would name the blocking provider
+        # as if it ran the site.
+        return _check(5, name, "skipped",
+                      "Not looked up: the DNS answer looks blocked or sinkholed by your "
+                      "network or internet provider (see step 4), so it doesn't show the "
+                      "site's real server or its owner.")
     ip = ips[0]
     if not ipaddress.ip_address(ip).is_global:
         return _check(5, name, "info", f"{ip} is a private address; it has no public owner.")
@@ -349,6 +368,24 @@ def check_ip_owner(ips: list):
 
 
 # --- 6. Domain age -----------------------------------------------------------
+
+def _today():
+    return datetime.now(timezone.utc).date()
+
+
+def _age_text(created, today) -> str:
+    """Whole years and months, rounded down: 2016-04-14 to 2026-12-15 is
+    '10 years and 8 months', never '11 years'."""
+    months = (today.year - created.year) * 12 + today.month - created.month
+    if today.day < created.day:
+        months -= 1
+    years, months = divmod(max(months, 0), 12)
+    unit = lambda n, word: f"{n} {word}" + ("" if n == 1 else "s")
+    if years and months:
+        return f"{unit(years, 'year')} and {unit(months, 'month')}"
+    if years:
+        return unit(years, "year")
+    return unit(months, "month")
 
 def check_domain_age(host: str):
     name = "Domain age"
@@ -386,14 +423,15 @@ def check_domain_age(host: str):
     when = created.date().isoformat()
     if days < 30:
         return _check(6, name, "bad",
-                      f"{domain} was registered only {days} days ago ({when}). Most "
+                      f"{domain} was registered only "
+                      f"{'less than a day' if days == 0 else '1 day' if days == 1 else f'{days} days'}"
+                      f" ago ({when}). Most "
                       "phishing domains are used within days of being registered.")
     if days < 180:
         return _check(6, name, "warn",
                       f"{domain} is young: registered {days} days ago ({when}).")
-    years = days / 365.25
-    age = f"{years:.0f} years" if years >= 1.5 else f"{days} days"
-    c = _check(6, name, "ok", f"{domain} was registered {age} ago ({when}).")
+    c = _check(6, name, "ok",
+               f"{domain} was registered {_age_text(created.date(), _today())} ago ({when}).")
     c["age_days"] = days
     return c
 
@@ -467,13 +505,19 @@ def investigate(url: str, online: bool = True) -> list:
         lists = ex.submit(check_blocklists, url)
         age = ex.submit(check_domain_age, host)
         dns_check, ips = check_dns(host)
-        owner = ex.submit(check_ip_owner, ips)
+        blocked = bool(dns_check.get("blocked"))
+        owner = ex.submit(check_ip_owner, ips, blocked)
         public = [ip for ip in ips if ipaddress.ip_address(ip).is_global]
-        if public:
+        if public and not blocked:
             cert = ex.submit(check_certificate, host, p.port or 443)
         checks += [lists.result(), dns_check, owner.result(), age.result()]
-        if public:
+        if public and not blocked:
             checks.append(cert.result())
+        elif blocked:
+            checks.append(_check(7, "HTTPS certificate", "skipped",
+                                 "Not checked: the DNS answer looks blocked by your network "
+                                 "or provider (see step 4), so the real server can't be "
+                                 "reached from here."))
         elif ips:
             checks.append(_check(7, "HTTPS certificate", "skipped",
                                  "Not checked: the address is on a private network."))

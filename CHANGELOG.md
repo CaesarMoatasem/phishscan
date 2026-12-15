@@ -4,6 +4,26 @@ All notable changes to PhishScan. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-15
+
+### Fixed
+
+- The AI analysis failed with only "HTTP Error 400: Bad Request". Errors
+  now include what the AI service said was wrong. PhishScan no longer
+  picks an embedding-only Ollama model (such as `nomic-embed-text` or
+  `embeddinggemma`) as the default, since those can't write text, and a
+  model that rejects `think: false` is asked again without it. Claude API
+  errors also show the API's message.
+- When DNS answers with a private, loopback or sinkhole address (for
+  example `::1`), which is what a network or internet provider does when
+  it blocks a site, step 4 says the answer looks blocked, and steps 5 (IP
+  owner) and 7 (certificate) are skipped. Before, step 5 named the
+  provider's block-page server as if it ran the site.
+- Domain age is rounded down and shown in years and months: a domain
+  registered on 2016-04-14 is "10 years and 8 months" old on 2026-12-15,
+  not "11 years". A domain registered within the last day says "less
+  than a day ago" instead of "0 days ago".
+
 ## [1.1.0] - 2026-12-15
 
 ### Added
@@ -107,6 +127,7 @@ The first stable release.
 
 - First version: a RandomForest on lexical URL features with a Flask page.
 
+[1.1.1]: https://github.com/CaesarMoatasem/phishscan/releases/tag/v1.1.1
 [1.1.0]: https://github.com/CaesarMoatasem/phishscan/releases/tag/v1.1.0
 [1.0.0]: https://github.com/CaesarMoatasem/phishscan/releases/tag/v1.0.0
 [0.1.0]: https://github.com/CaesarMoatasem/phishscan/tree/1c896ce5413f6bb881bd1c9a4de63c1ba60c45d9
