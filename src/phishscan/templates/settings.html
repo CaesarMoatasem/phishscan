@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Moatasem Morsy
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishScan - Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="console console--wide">
+  <div class="topbar">
+    <div class="console__eyebrow">PHISHSCAN &middot; SETTINGS</div>
+    <a class="topbar__link" href="{{ url_for('index') }}">&larr; Scan a URL</a>
+  </div>
+  <h1>Settings and API keys</h1>
+  <p class="subhead">Saved in <code>{{ env_path }}</code>. You can also edit that file in any
+    text editor, or use <code>phishscan config</code> in a terminal. Keys are never shown in full.</p>
+
+  {% if message %}<div class="notice notice--ok">{{ message }}</div>{% endif %}
+  {% if error %}<div class="notice notice--error">{{ error }}</div>{% endif %}
+
+  <form method="POST" class="settings" autocomplete="off">
+    <input type="hidden" name="token" value="{{ token }}">
+    {% for row in rows %}
+    <div class="setting">
+      <label class="setting__name" for="{{ row.key }}">{{ row.key }}</label>
+      <div class="setting__desc">{{ row.description }}</div>
+      {% if row.allowed %}
+      <select id="{{ row.key }}" name="{{ row.key }}">
+        <option value="" {{ 'selected' if not row.shown }}>(default)</option>
+        {% for v in row.allowed %}
+        <option value="{{ v }}" {{ 'selected' if row.shown == v }}>{{ v }}</option>
+        {% endfor %}
+      </select>
+      {% elif row.secret %}
+      <input id="{{ row.key }}" name="{{ row.key }}" type="password" spellcheck="false"
+             placeholder="{{ 'Saved: ' ~ row.shown ~ '  (type a new key to replace it)' if row.is_set else 'Paste the key here' }}">
+      {% else %}
+      <input id="{{ row.key }}" name="{{ row.key }}" type="text" spellcheck="false" value="{{ row.shown }}">
+      {% endif %}
+      <div class="setting__meta">
+        {% if row.from_env %}<span class="tag tag--warn">set by an environment variable, which wins over this page</span>{% endif %}
+        {% if row.secret and row.is_set %}
+        <label class="setting__clear"><input type="checkbox" name="clear_{{ row.key }}" value="1"> remove this key</label>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <button type="submit">Save settings</button>
+  </form>
+
+  <div class="disclaimer">
+    PhishScan {{ version }} &middot; Changes to PHISHSCAN_OFFLINE apply the next time PhishScan starts;
+    everything else applies right away.
+  </div>
+</div>
+
+</body>
+</html>

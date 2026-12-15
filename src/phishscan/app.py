@@ -25,20 +25,53 @@ Routes:
                          the PDF + JSON report; the last line of the stream
                          says where to download them
     /reports/<file>      download a saved report (PDF or JSON)
+    /settings            view and change settings and API keys (.env)
+
+The site is only for this computer: it listens on 127.0.0.1, refuses
+requests addressed to any other host name (DNS rebinding) and form posts
+coming from other websites (CSRF), and the Settings form also needs a
+secret token that changes every time PhishScan starts.
 """
+import hmac
 import json
 import queue
 import re
+import secrets
 import threading
 import time
 from datetime import datetime
+from urllib.parse import urlparse
 
-from flask import Flask, Response, abort, render_template, request, send_from_directory
+from flask import (Flask, Response, abort, redirect, render_template, request,
+                   send_from_directory, url_for)
 
+from phishscan import __version__, settings
 from phishscan.config import JSON_DIR, PDF_DIR
 from phishscan.predict import ModelNotFoundError, load_model, scan_url
 
+settings.load()
 app = Flask(__name__)
+SETTINGS_TOKEN = secrets.token_urlsafe(32)
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+@app.before_request
+def only_this_computer():
+    # Another site in the browser could aim requests at 127.0.0.1; refuse
+    # requests for other host names, and posts sent from other origins.
+    host = (request.host or "").rsplit(":", 1)[0].lower()
+    if host not in LOCAL_HOSTS:
+        abort(403)
+    if request.method == "POST":
+        origin = request.headers.get("Origin") or request.headers.get("Referer")
+        if origin and (urlparse(origin).hostname or "").lower() not in \
+                {"127.0.0.1", "localhost", "::1"}:
+            abort(403)
+
+
+@app.context_processor
+def page_globals():
+    return {"version": __version__}
 
 try:
     model = load_model()
@@ -162,6 +195,39 @@ def report():
 
     return Response(generate(), mimetype="text/plain; charset=utf-8",
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.route("/settings", methods=["GET", "POST"])
+def settings_page():
+    message, error = None, None
+    if request.method == "POST":
+        if not hmac.compare_digest(request.form.get("token", ""), SETTINGS_TOKEN):
+            abort(403)
+        try:
+            for key, (_, secret, _) in settings.KNOWN.items():
+                if request.form.get(f"clear_{key}"):
+                    settings.unset(key)
+                    continue
+                value = request.form.get(key, "").strip()
+                # Secret fields are never sent back to the page; empty = keep.
+                if value or not secret:
+                    if value != (settings.read().get(key) or ""):
+                        settings.set_value(key, value)
+            return redirect(url_for("settings_page", saved=1))
+        except settings.SettingsError as e:
+            error = str(e)
+    if request.args.get("saved"):
+        message = f"Saved to {settings.ENV_PATH}"
+
+    rows = []
+    for key, (description, secret, allowed) in settings.KNOWN.items():
+        value, where = settings.effective(key)
+        rows.append({"key": key, "description": description, "secret": secret,
+                     "allowed": allowed, "is_set": bool(value),
+                     "shown": settings.mask(value) if secret else (value or ""),
+                     "from_env": where == "environment variable"})
+    return render_template("settings.html", rows=rows, token=SETTINGS_TOKEN,
+                           env_path=settings.ENV_PATH, message=message, error=error)
 
 
 @app.route("/reports/<name>")

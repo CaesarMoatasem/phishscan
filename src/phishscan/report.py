@@ -46,9 +46,9 @@ LIGHT = (241, 243, 245)
 METHOD_NOTE = (
     "PhishScan first classifies a URL from its text (length, characters, "
     "domain shape, keywords and similar lexical features) with a "
-    "RandomForest model. Then it checks the URL step by step: HTTP or HTTPS, "
-    "whether it imitates one of the most popular sites, the public phishing "
-    "lists OpenPhish and Phishing.Database, DNS, who owns the IP address and "
+    "gradient-boosting model. Then it checks the URL step by step: HTTP or HTTPS, "
+    "whether it imitates one of the most popular sites, the phishing "
+    "lists (OpenPhish, Phishing.Database, and Google Safe Browsing with a key), DNS, who owns the IP address and "
     "when the domain was registered (RDAP), and the server's HTTPS "
     "certificate. It never opens the page itself. A URL on a phishing list "
     "or imitating a famous site is reported as Phishing even if the model "
@@ -69,7 +69,7 @@ def build_report(results: list, ai_analysis: dict = None, scanned_at: datetime =
         "tool": "PhishScan",
         "tool_version": __version__,
         "generated_at": scanned_at.isoformat(timespec="seconds"),
-        "classifier": "RandomForestClassifier on 21 lexical URL features",
+        "classifier": "HistGradientBoostingClassifier on 21 lexical URL features",
         "summary": {
             "total": len(results),
             "phishing": phishing,

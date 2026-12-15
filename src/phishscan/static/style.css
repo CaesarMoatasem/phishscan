@@ -391,6 +391,84 @@ button:disabled { opacity: 0.6; cursor: default; }
   border: 1px solid var(--amber);
 }
 
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.topbar__link {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  text-decoration: none;
+}
+
+.topbar__link:hover { color: var(--amber); }
+
+.console--wide { max-width: 680px; }
+
+.subhead code, .setting__desc code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.notice {
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  margin-bottom: 18px;
+}
+
+.notice--ok { color: var(--safe); background: var(--safe-bg); }
+.notice--error { color: var(--danger); background: var(--danger-bg); }
+
+.settings { display: flex; flex-direction: column; gap: 18px; }
+
+.setting {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.setting__name {
+  display: block;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: #EDF2F7;
+  margin-bottom: 4px;
+}
+
+.setting__desc {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.setting input[type=text], .setting input[type=password], .setting select {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 9px 11px;
+}
+
+.setting input:focus, .setting select:focus { outline: none; border-color: var(--amber); }
+
+.setting__meta { margin-top: 8px; font-size: 12px; color: var(--text-dim); }
+.setting__meta:empty { display: none; }
+.setting__clear { cursor: pointer; }
+.tag--warn { color: var(--amber); margin-right: 10px; }
+
+.settings button { align-self: flex-start; }
+
 .disclaimer {
   margin-top: 24px;
   font-size: 12px;

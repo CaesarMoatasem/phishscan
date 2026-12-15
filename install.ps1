@@ -87,7 +87,7 @@ $InPlace     = ($InstallDir.TrimEnd('\') -eq ([IO.Path]::GetFullPath($SourceDir)
 $VenvDir     = Join-Path $InstallDir ".venv"
 $VenvPython  = Join-Path $VenvDir "Scripts\python.exe"
 $ModelPath   = Join-Path $InstallDir "models\model.pkl"
-$RawDataPath = Join-Path $InstallDir "data\raw_urls.csv"
+$RawDataPath = Join-Path $InstallDir "data\phishing_links.csv"   # the newest dataset
 $StartMarker = "# >>> phishscan >>>"
 $EndMarker   = "# <<< phishscan <<<"
 
@@ -174,7 +174,7 @@ if ($Uninstall) {
     Write-Host "  - remove the '$CommandName' command from PowerShell"
     if ($deleteFolder) {
         Write-Host "  - DELETE $InstallDir" -ForegroundColor Yellow
-        Write-Host "    (the program, its data, trained model and reports)" -ForegroundColor Yellow
+        Write-Host "    (the program, its data, trained model, reports and the .env file with your API keys)" -ForegroundColor Yellow
     } elseif ($isCheckout) {
         Write-Host "  (keep $InstallDir - it's a source checkout with .git)"
     }
@@ -287,6 +287,10 @@ Invoke-Checked $VenvPython $pipArgs
 Write-Step "Installing PhishScan and its libraries (first time takes a few minutes)"
 Invoke-Checked $VenvPython @("-m", "pip", "install", "--disable-pip-version-check", "-e", $InstallDir)
 
+# Settings and API keys: one .env file in the install folder (never overwritten).
+Write-Step "Settings file for API keys"
+Invoke-Checked $VenvPython @("-m", "phishscan", "config", "init")
+
 # 5. Data + model
 if ($SkipTraining) {
     Write-Step "Skipping data download and training (-SkipTraining)"
@@ -353,5 +357,9 @@ Write-Host "All done! PhishScan is installed in $InstallDir" -ForegroundColor Gr
 Write-Host "  $CommandName                 start the website"
 Write-Host "  $CommandName <url>           check a URL in the terminal"
 Write-Host "  $CommandName help            all commands"
+Write-Host "  $CommandName config          settings and API keys"
 Write-Host "  $CommandName uninstall       remove PhishScan from this computer"
+Write-Host ""
+Write-Host "Settings and API keys: $(Join-Path $InstallDir '.env')"
+Write-Host "  (edit it, or use '$CommandName config', or the website's Settings page)"
 Write-Host ""

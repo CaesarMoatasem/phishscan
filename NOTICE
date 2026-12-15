@@ -4,7 +4,8 @@ Copyright 2026 Moatasem Morsy
 This product is licensed under the Apache License, Version 2.0
 (see the LICENSE file).
 
-Third-party data (downloaded at runtime, NOT redistributed in this repository):
+Third-party data downloaded at install time (NOT redistributed in this
+repository unless noted):
 
 - Malicious/benign URL dataset from
   https://github.com/faizann24/Using-machine-learning-to-detect-malicious-URLs
@@ -13,3 +14,36 @@ Third-party data (downloaded at runtime, NOT redistributed in this repository):
 - Majestic Million top-domains list from
   https://majestic.com/reports/majestic-million
   Licensed by Majestic under Creative Commons Attribution 3.0 (CC BY 3.0).
+  The top 1,000 rows are included in tests/fixtures/top_domains.csv.
+
+- PhiUSIIL Phishing URL Dataset, UCI Machine Learning Repository
+  https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset
+  Prasad, A. & Chandra, S. (2024). PhiUSIIL: A diverse security profile
+  empowered phishing URL detection framework based on similarity index and
+  incremental learning. Computers & Security, 136, 103545.
+  Licensed under Creative Commons Attribution 4.0 (CC BY 4.0).
+
+- Phishing.Database (active phishing links and domains)
+  https://github.com/Phishing-Database/Phishing.Database
+  Licensed under the MIT License.
+
+- Tranco top-sites ranking, https://tranco-list.eu
+  Le Pochat, V. et al. (2019). Tranco: A Research-Oriented Top Sites
+  Ranking Hardened Against Manipulation. NDSS 2019.
+
+- OpenPhish community phishing feed, https://openphish.com
+  Used under the OpenPhish community feed terms.
+
+- Public Suffix List, https://publicsuffix.org
+  Licensed under the Mozilla Public License 2.0 (MPL 2.0). A few of its
+  rules are included in tests/fixtures/public_suffixes.dat.
+
+Included in this repository:
+
+- src/phishscan/datasets/legit_urls.csv: page addresses (URLs only) taken
+  from the public sitemaps that popular websites publish for search
+  engines, built with scripts/build_legit_urls.py.
+
+Online services used at scan time (see README, "Step-by-step checks"):
+DNS, RDAP via rdap.org, and - only with your own API key - the Google Safe
+Browsing Lookup API, subject to Google's terms of service.

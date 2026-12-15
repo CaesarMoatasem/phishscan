@@ -23,6 +23,7 @@ The `phishscan` command.
                                and save a PDF + JSON report to reports/pdf
                                and reports/json
     phishscan models           list the AI models you can choose from
+    phishscan config           show / change settings and API keys (.env)
     phishscan reports          open the reports folder
     phishscan train            train the model (models/model.pkl)
     phishscan download         download the training datasets into data/
@@ -43,7 +44,8 @@ import webbrowser
 
 from phishscan import __version__
 
-COMMANDS = {"web", "train", "download", "compare", "help", "uninstall", "reports", "models"}
+COMMANDS = {"web", "train", "download", "compare", "help", "uninstall", "reports", "models",
+            "config"}
 
 USAGE = """\
 PhishScan - phishing URL detection
@@ -53,6 +55,10 @@ Usage:
   phishscan <url> [<url> ...]  check URLs here in the terminal, with a live
                                AI analysis, and save a PDF + JSON report
   phishscan models             list the AI models you can choose from
+  phishscan config             show your settings and API keys (.env file)
+  phishscan config set NAME VALUE    save a setting, e.g. an API key
+  phishscan config unset NAME        remove a setting
+  phishscan config edit        open the .env file in a text editor
   phishscan reports            open the reports folder
   phishscan train              train the model (needed once, takes a few minutes)
   phishscan download           download the training datasets into data/
@@ -353,17 +359,80 @@ def main(argv=None) -> int:
         return 2
 
 
+def cmd_config(args: list) -> int:
+    from phishscan import settings
+
+    if not args or args[0] in ("show", "list"):
+        settings.init()
+        print(f"Settings file: {settings.ENV_PATH}\n")
+        for key, (description, secret, _) in settings.KNOWN.items():
+            value, where = settings.effective(key)
+            shown = (settings.mask(value) if secret else value) if value else _c("(not set)", "2")
+            note = _c(f"  [from the {where}]", "2") if where == "environment variable" else ""
+            print(f"  {_c(key, '1')} = {shown}{note}")
+            for line in textwrap.wrap(description, 70):
+                print(f"      {_c(line, '2')}")
+        extra = sorted(set(settings.read()) - set(settings.KNOWN))
+        for key in extra:
+            print(f"  {_c(key, '1')} = {settings.mask(settings.read()[key])}")
+        print("\nChange:  phishscan config set NAME VALUE   |   phishscan config edit")
+        return 0
+    if args[0] == "path":
+        print(settings.ENV_PATH)
+        return 0
+    if args[0] == "edit":
+        settings.open_in_editor()
+        print(f"Opened {settings.ENV_PATH}")
+        return 0
+    if args[0] == "init":
+        print(("Created " if settings.init() else "Already exists: ") + str(settings.ENV_PATH))
+        return 0
+    if args[0] in ("set", "unset") and len(args) >= 2:
+        key = args[1].upper()
+        try:
+            if args[0] == "set":
+                if len(args) < 3:
+                    print("Usage: phishscan config set NAME VALUE", file=sys.stderr)
+                    return 2
+                settings.set_value(key, " ".join(args[2:]))
+                print(f"Saved {key} in {settings.ENV_PATH}")
+            else:
+                settings.unset(key)
+                print(f"Removed {key} from {settings.ENV_PATH}")
+        except settings.SettingsError as e:
+            print(_c(str(e), "31"), file=sys.stderr)
+            return 2
+        if key in os.environ and settings.read().get(key) != os.environ.get(key):
+            print(_c(f"Note: an environment variable {key} is also set and wins over the file.",
+                     "33"))
+        return 0
+    print("Usage: phishscan config [show | set NAME VALUE | unset NAME | edit | path]",
+          file=sys.stderr)
+    return 2
+
+
 def _main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    from phishscan import settings
+    settings.load()
 
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
     if argv and argv[0] in ("-V", "--version", "version"):
         print(f"phishscan {__version__}")
+        from phishscan.predict import model_info
+        info = model_info()
+        if info:
+            m = info.get("metrics", {})
+            print(f"model: {info.get('model')} trained {info.get('trained_at', '?')[:10]} "
+                  f"with scikit-learn {info.get('sklearn_version')}, "
+                  f"accuracy {m.get('accuracy', '?')} on unseen websites")
         return 0
 
     # A first word that is a command runs it.
+    if argv and argv[0] == "config":
+        return cmd_config(argv[1:])
     if argv and argv[0] in COMMANDS and argv[0] != "web":
         return {
             "train": cmd_train,
@@ -382,15 +451,16 @@ def _main(argv=None) -> int:
     except SystemExit as e:
         return int(e.code or 0)
 
+    online = not (args.offline or os.environ.get("PHISHSCAN_OFFLINE", "").strip() == "1")
     if args.urls:
         if args.port != 5000 or args.no_browser:
             print("--port and --no-browser are for the website; leave out the URLs "
                   "to start it.", file=sys.stderr)
             return 2
         return cmd_check(args.urls, use_ai=not args.no_ai, save=not args.no_report,
-                         provider=args.ai, model=args.model, online=not args.offline)
+                         provider=args.ai, model=args.model, online=online)
     return cmd_web(args.port, not args.no_browser, use_ai=not args.no_ai,
-                   provider=args.ai, model=args.model, online=not args.offline)
+                   provider=args.ai, model=args.model, online=online)
 
 
 if __name__ == "__main__":

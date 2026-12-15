@@ -160,8 +160,6 @@ def test_windows_block_gives_short_message(monkeypatch, capsys):
 
 def test_lookalike_domains():
     from phishscan import lookalike
-    if not lookalike.TOP_DOMAINS_PATH.exists():
-        return  # needs data/top_domains.csv (phishscan download)
     kind = lambda u: (lookalike.check(u) or {}).get("kind")
     assert kind("https://www.ydoutube.com") == "typo"
     assert kind("http://amaz0n.com/login") == "homoglyph"
@@ -183,8 +181,6 @@ def test_http_vs_https_check():
 
 def test_checks_overrule_model_for_lookalike(monkeypatch):
     from phishscan import predict
-    if not predict.lookalike_available():
-        return
     monkeypatch.setattr(predict, "predict_url", lambda m, u: {
         "url": u, "verdict": "Legitimate", "is_legit": True, "confidence": 92.7,
         "red_flags": [], "features": {}})
@@ -197,7 +193,26 @@ def test_checks_overrule_model_for_lookalike(monkeypatch):
 
 def test_disguised_brand_inside_domain():
     from phishscan import lookalike
-    if not lookalike.TOP_DOMAINS_PATH.exists():
-        return
     hit = lookalike.check("http://amaz0n-account-update.com/signin")
     assert hit and hit["kind"] == "homoglyph" and hit["of"] == "amazon.com"
+
+
+def test_trusted_sites_and_user_content():
+    from phishscan import lookalike
+    assert lookalike.trusted_site("https://github.com/login")[0] == "github.com"
+    assert lookalike.trusted_site("https://accounts.google.com/signin")[0] == "google.com"
+    for not_trusted in ("https://docs.google.com/forms/d/x", "https://evil.github.io/paypal",
+                        "https://bit.ly/abc", "https://google.com@evil.com/",
+                        "https://paypal.com.evil.net/", "https://university.edu/login"):
+        assert lookalike.trusted_site(not_trusted) is None, not_trusted
+    assert lookalike.hosts_user_content("https://sites.google.com/view/paypal")
+
+
+def test_trusted_site_overrules_model(monkeypatch):
+    from phishscan import predict
+    monkeypatch.setattr(predict, "predict_url", lambda m, u: {
+        "url": u, "verdict": "Phishing", "is_legit": False, "confidence": 76.6,
+        "red_flags": [], "features": {}})
+    r = predict.scan_url(None, "https://github.com/login", online=False)
+    assert r["verdict"] == "Legitimate" and r["is_legit"]
+    assert r["model_verdict"] == "Phishing" and "most popular" in r["decided_by"]

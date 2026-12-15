@@ -19,11 +19,14 @@ Loads the trained model and turns a URL into a verdict. Shared by the
 web app (app.py) and the command line tool (cli.py).
 """
 
+import json
 import pickle
+import sys
+import warnings
 
 import pandas as pd
 
-from phishscan.config import MODEL_PATH
+from phishscan.config import MODEL_INFO_PATH, MODEL_PATH
 from phishscan.feature_extraction import FEATURE_NAMES, extract_features
 
 # Human-readable explanations shown when a feature looks suspicious
@@ -40,19 +43,54 @@ RED_FLAG_LABELS = {
 
 
 class ModelNotFoundError(FileNotFoundError):
-    """Raised when models/model.pkl has not been trained yet."""
+    """Raised when models/model.pkl is missing or can't be used."""
 
 
-def load_model(path=MODEL_PATH):
-    """Load the trained classifier from disk."""
+def model_info(path=MODEL_INFO_PATH) -> dict:
+    """What models/model.json says about the trained model ({} if unknown)."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def load_model(path=MODEL_PATH, info_path=MODEL_INFO_PATH):
+    """Load the trained classifier from disk.
+
+    A pickled scikit-learn model only loads reliably with the scikit-learn
+    version that saved it, so models/model.json records that version and a
+    mismatch gives a clear "retrain" message instead of a crash.
+    """
+    retrain = "Retrain it for this computer:  phishscan train   (takes a few minutes)"
     if not path.exists():
         raise ModelNotFoundError(
             f"Model not found at {path}.\n"
             "Train it first:  phishscan train   "
             "(or: python -m phishscan.train_model)"
         )
-    with open(path, "rb") as f:
-        return pickle.load(f)
+    info = model_info(info_path)
+    if info.get("features") and info["features"] != FEATURE_NAMES:
+        raise ModelNotFoundError(
+            "The trained model uses different URL features than this version of "
+            f"PhishScan.\n{retrain}")
+    import sklearn
+    trained_with = info.get("sklearn_version")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")   # sklearn's InconsistentVersionWarning
+            with open(path, "rb") as f:
+                model = pickle.load(f)
+    except Exception as e:
+        made = f"scikit-learn {trained_with}" if trained_with else "another scikit-learn version"
+        raise ModelNotFoundError(
+            f"The trained model can't be loaded: it was made with {made}, and this "
+            f"computer has scikit-learn {sklearn.__version__} ({type(e).__name__}).\n"
+            f"{retrain}") from e
+    if trained_with and trained_with != sklearn.__version__:
+        print(f"Note: the model was trained with scikit-learn {trained_with}; this computer "
+              f"has {sklearn.__version__}. If results look wrong: phishscan train",
+              file=sys.stderr)
+    return model
 
 
 def get_red_flags(feat_dict: dict) -> list:
@@ -100,26 +138,30 @@ def predict_url(model, url: str) -> dict:
 
 # Confidence shown when a check, not the model, decides the verdict.
 CHECK_CONFIDENCE = {"listed on a public phishing list": 99.0,
-                    "imitates a famous website": 95.0}
+                    "imitates a famous website": 95.0,
+                    "one of the most popular websites, on no phishing list": 95.0,
+                    "an established, well-known website with a valid "
+                    "certificate and on no phishing list": 85.0}
 
 
 def scan_url(model, url: str, online: bool = True) -> dict:
     """predict_url() plus the step-by-step checks in investigate.py.
 
     A URL on a phishing list or imitating a famous site is Phishing even if
-    the model said Legitimate; the model's own answer stays in
-    model_verdict / model_confidence, and decided_by says why.
+    the model said Legitimate, and a trusted top site (github.com/login) is
+    Legitimate even if the model said Phishing. The model's own answer stays
+    in model_verdict / model_confidence, and decided_by says why.
     """
     from phishscan.investigate import investigate, summarize
 
     r = predict_url(model, url)
     r["checks"] = investigate(r["url"], online=online)
-    decides, reason, flags = summarize(r["checks"])
+    decided, reason, flags = summarize(r["checks"])
     r["red_flags"] = flags + [f for f in r["red_flags"] if f not in flags]
     r["model_verdict"], r["model_confidence"] = r["verdict"], r["confidence"]
     r["decided_by"] = None
-    if decides and r["is_legit"]:
-        r.update(verdict="Phishing", is_legit=False,
+    if decided and decided != r["verdict"]:
+        r.update(verdict=decided, is_legit=decided == "Legitimate",
                  confidence=CHECK_CONFIDENCE[reason], decided_by=reason)
     return r
 

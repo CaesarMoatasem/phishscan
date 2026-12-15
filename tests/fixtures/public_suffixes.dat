@@ -1,0 +1,17 @@
+// A few rules from the Public Suffix List (https://publicsuffix.org, MPL 2.0),
+// for the tests.
+// ===BEGIN ICANN DOMAINS===
+com
+uk
+co.uk
+ua
+kiev.ua
+in.ua
+eg
+edu.eg
+*.ck
+!www.ck
+// ===END ICANN DOMAINS===
+// ===BEGIN PRIVATE DOMAINS===
+duckdns.org
+// ===END PRIVATE DOMAINS===

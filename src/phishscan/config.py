@@ -40,5 +40,16 @@ JSON_DIR = REPORTS_DIR / "json"    # the same report as JSON
 
 RAW_URLS_PATH = DATA_DIR / "raw_urls.csv"
 TOP_DOMAINS_PATH = DATA_DIR / "top_domains.csv"
+PHIUSIIL_PATH = DATA_DIR / "phiusiil_urls.csv"          # 2024 labeled URLs (UCI)
+PHISHING_LINKS_PATH = DATA_DIR / "phishing_links.csv"   # current phishing URLs
+TRANCO_PATH = DATA_DIR / "tranco_top.csv"               # current top sites
+PUBLIC_SUFFIX_PATH = DATA_DIR / "public_suffix_list.dat"  # publicsuffix.org
+# Domains where anyone can get a subdomain (duckdns.org, pages.dev, ...),
+# built by `phishscan download` / `phishscan train`.
+SHARED_HOSTING_PATH = DATA_DIR / "shared_hosting.txt"
+# Real pages (https + path) of popular sites, from their sitemaps. Ships with
+# the code; rebuilt with scripts/build_legit_urls.py.
+LEGIT_URLS_PATH = Path(__file__).resolve().parent / "datasets" / "legit_urls.csv"
 MODEL_PATH = MODELS_DIR / "model.pkl"
+MODEL_INFO_PATH = MODELS_DIR / "model.json"   # how and with what the model was trained
 ROC_CURVES_PATH = FIGURES_DIR / "roc_curves.png"

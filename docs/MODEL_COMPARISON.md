@@ -1,5 +1,15 @@
 # Model Comparison: RandomForest vs. XGBoost vs. LightGBM vs. SVM
 
+> **Update for v1.0 (December 2026).** This comparison was made on the
+> original data (v0.1). PhishScan 1.0 uses a **HistGradientBoosting** model
+> trained on newer data (see the README, "The model"). On the new data,
+> with a test set split by domain (websites never seen in training), a
+> 100-tree RandomForest and HistGradientBoosting scored the same (accuracy
+> 92.7% vs 92.5%, phishing F1 0.889 vs 0.887), but the HistGradientBoosting
+> model is ~3 MB instead of ~530 MB and trains in seconds, so it was chosen.
+> The original v0.1 RandomForest, tested the same way, caught only 68% of
+> currently active phishing URLs. The sections below describe v0.1.
+
 ## Purpose
 
 The production app used a single RandomForest classifier. This comparison

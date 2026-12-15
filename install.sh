@@ -166,7 +166,7 @@ if [ "$UNINSTALL" = 1 ]; then
     echo "  - remove the '$COMMAND_NAME' command ($LAUNCHER)"
     if [ "$delete_folder" = 1 ]; then
         warn "  - DELETE $INSTALL_DIR"
-        warn "    (the program, its data, trained model and reports)"
+        warn "    (the program, its data, trained model, reports and the .env file with your API keys)"
     elif [ "$is_checkout" = 1 ]; then
         echo "  (keep $INSTALL_DIR - it's a source checkout with .git)"
     fi
@@ -279,11 +279,15 @@ step "Updating pip"
 step "Installing PhishScan and its libraries (first time takes a few minutes)"
 "$VENV_PYTHON" -m pip install --disable-pip-version-check -e "$INSTALL_DIR"
 
+# Settings and API keys: one .env file in the install folder (never overwritten).
+step "Settings file for API keys"
+"$VENV_PYTHON" -m phishscan config init
+
 # 5. Data + model
 if [ "$SKIP_TRAINING" = 1 ]; then
     step "Skipping data download and training (--skip-training)"
 else
-    if [ -f "$INSTALL_DIR/data/raw_urls.csv" ]; then
+    if [ -f "$INSTALL_DIR/data/phishing_links.csv" ]; then   # the newest dataset
         step "Datasets already in data/ - skipping download"
     else
         step "Downloading the training datasets"
@@ -349,5 +353,9 @@ printf '\n%sAll done! PhishScan is installed in %s%s\n' "$C_OK" "$INSTALL_DIR" "
 echo "  $COMMAND_NAME                 start the website"
 echo "  $COMMAND_NAME <url>           check a URL in the terminal"
 echo "  $COMMAND_NAME help            all commands"
+echo "  $COMMAND_NAME config          settings and API keys"
 echo "  $COMMAND_NAME uninstall       remove PhishScan from this computer"
+echo
+echo "Settings and API keys: $INSTALL_DIR/.env"
+echo "  (edit it, or use '$COMMAND_NAME config', or the website's Settings page)"
 echo

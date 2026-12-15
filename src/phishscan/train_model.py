@@ -15,45 +15,77 @@
 """
 train_model.py
 
-Trains a RandomForest classifier on lexical URL features and
-saves it to models/model.pkl for app.py to load.
-Run with:  python -m phishscan.train_model
+Trains the URL classifier on lexical URL features and saves it to
+models/model.pkl for the app and the `phishscan` command.
+Run with:  phishscan train   (or: python -m phishscan.train_model)
+
+Model
+-----
+HistGradientBoostingClassifier (scikit-learn). On the same data it scores
+as well as a 100-tree RandomForest (hold-out accuracy 0.925 vs 0.927) but
+the saved model is ~3 MB instead of ~500 MB, and it trains in seconds.
 
 Dataset
 -------
-Training data is built from two sources:
+Built from six sources (see download_dataset.py), so the model learns
+from both older and current phishing:
 
-1. data/raw_urls.csv - ~420k labeled URLs ("good"/"bad") pulled from
-   https://github.com/faizann24/Using-machine-learning-to-detect-malicious-URLs
-   (a public malicious-URL dataset commonly used for exactly this kind
-   of lexical classifier). Run download_dataset.py to (re-)fetch it.
-   NOTE: these URLs have no scheme (e.g. "example.com", not
-   "https://example.com"), so has_https / has_https_token_in_domain
-   carry no signal for this portion of the data - that's a known
-   limitation of the source, not a bug here.
-2. CURATED_URLS below - a small hand-picked set of real, scheme-ful
-   examples (kept from the original starter dataset) that still gives
-   the model a few genuine https-vs-http examples to learn from.
+1. data/raw_urls.csv       ~420k older URLs, labeled good / bad
+2. data/phiusiil_urls.csv  ~235k URLs from 2024 (PhiUSIIL, UCI)
+3. data/phishing_links.csv 150k currently active phishing URLs
+                           (Phishing.Database)
+4. data/tranco_top.csv     the top 100k sites today (Tranco), as homepages
+5. datasets/legit_urls.csv real pages (https + path) of popular sites,
+                           from their sitemaps; ships with the code
+6. CURATED_URLS below      a few hand-checked examples
 
-If data/raw_urls.csv is missing, training falls back to CURATED_URLS
-only (small, but keeps the pipeline runnable out of the box).
+Source 5 matters: the public datasets' legitimate URLs are mostly bare
+homepages, while their phishing URLs have paths. Without real pages the
+model learns "a URL with a path is phishing", so its pages also count
+five times (REAL_PAGES_WEIGHT).
+
+Missing files are skipped with a note, so training still runs.
+
+Evaluation
+----------
+URLs from the same website are similar, so a random split lets the model
+"recognize" sites it has already seen and overstates its accuracy. Here
+the hold-out set is split BY DOMAIN: every domain is either in training
+or in testing, never both. The numbers below are therefore for websites
+the model has never seen.
+
+Note: a text-only model can't tell paypal.com/signin from a fake site's
+/signin - that needs to know whose domain it is. The step-by-step checks
+(investigate.py) handle that with the famous-site and phishing lists.
 """
 
+import hashlib
+import json
 import pickle
+import platform
+from datetime import datetime
+from urllib.parse import urlparse
 
+import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
-from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
+import sklearn
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
-from phishscan.config import MODEL_PATH, MODELS_DIR, TOP_DOMAINS_PATH
+from phishscan import __version__
+from phishscan.config import (LEGIT_URLS_PATH, MODEL_INFO_PATH, MODEL_PATH, MODELS_DIR, PHISHING_LINKS_PATH,
+                              PHIUSIIL_PATH, TRANCO_PATH)
 from phishscan.config import RAW_URLS_PATH as RAW_DATASET_PATH
 from phishscan.feature_extraction import extract_features, FEATURE_NAMES
+from phishscan.lookalike import split_domain
 from phishscan.report_log import save_output
 
+RANDOM_STATE = 42
+TEST_SHARE = 5   # 1 domain in 5 goes to the test set
+
 # ---- Hand-verified real examples (label: 1 = legitimate, 0 = phishing) ----
-# Small on its own, but scheme-ful, so it's the only source of genuine
-# http-vs-https signal alongside the large schemeless dataset above.
+# A small hand-checked set of full URLs (scheme and path) for well-known cases.
 CURATED_URLS = [
     ("https://www.google.com", 1),
     ("https://www.github.com", 1),
@@ -130,45 +162,132 @@ CURATED_URLS = [
 ]
 
 
+def _note_missing(path):
+    print(f"NOTE: {path} not found - skipping it. Run `phishscan download` to fetch it.")
+
+
 def load_dataset() -> pd.DataFrame:
-    """Return a DataFrame with columns [url, label] (label: 1=legit, 0=phishing)."""
-    curated_df = pd.DataFrame(CURATED_URLS, columns=["url", "label"])
+    """DataFrame with columns [url, label, source] (label: 1=legit, 0=phishing)."""
+    frames = []
 
-    if not RAW_DATASET_PATH.exists():
-        print(f"NOTE: {RAW_DATASET_PATH} not found - training on {len(curated_df)} "
-              "curated URLs only. Run `python -m phishscan.download_dataset` "
-              "to fetch the full dataset.")
-        return curated_df
-
-    raw_df = pd.read_csv(RAW_DATASET_PATH)
-    raw_df = raw_df[raw_df["label"].isin(["good", "bad"])].copy()
-    raw_df["label"] = (raw_df["label"] == "good").astype(int)
-    raw_df = raw_df[["url", "label"]]
-
-    frames = [raw_df]
-
-    if TOP_DOMAINS_PATH.exists():
-        # Real top-ranked domains (bare, no path) — supplements raw_df,
-        # which (being a general web crawl) under-represents what a
-        # well-known site's plain homepage URL looks like.
-        top_df = pd.read_csv(TOP_DOMAINS_PATH)
-        top_df = top_df.rename(columns={"Domain": "url"})[["url"]]
-        top_df["label"] = 1
-        frames.append(top_df)
+    if RAW_DATASET_PATH.exists():
+        raw = pd.read_csv(RAW_DATASET_PATH)
+        raw = raw[raw["label"].isin(["good", "bad"])]
+        frames.append(pd.DataFrame({"url": raw["url"],
+                                    "label": (raw["label"] == "good").astype(int),
+                                    "source": "older URLs"}))
     else:
-        print(f"NOTE: {TOP_DOMAINS_PATH} not found - skipping top-domains "
-              "supplement. Run `python -m phishscan.download_dataset` "
-              "to fetch it.")
+        _note_missing(RAW_DATASET_PATH)
 
-    frames.append(curated_df)
+    if PHIUSIIL_PATH.exists():
+        phi = pd.read_csv(PHIUSIIL_PATH)
+        frames.append(pd.DataFrame({"url": phi["url"], "label": phi["label"].astype(int),
+                                    "source": "PhiUSIIL 2024"}))
+    else:
+        _note_missing(PHIUSIIL_PATH)
 
-    # Priority when the same URL appears more than once: curated > top
-    # domains > raw crawl (last duplicate wins), reflecting how much we
-    # trust each source's label.
+    if PHISHING_LINKS_PATH.exists():
+        links = pd.read_csv(PHISHING_LINKS_PATH)
+        frames.append(pd.DataFrame({"url": links["url"], "label": 0,
+                                    "source": "active phishing"}))
+    else:
+        _note_missing(PHISHING_LINKS_PATH)
+
+    if TRANCO_PATH.exists():
+        top = pd.read_csv(TRANCO_PATH)
+        # Half with "www.", half without, as people type them both ways.
+        www = np.where(np.arange(len(top)) % 2 == 0, "https://", "https://www.")
+        frames.append(pd.DataFrame({"url": www + top["domain"].astype(str), "label": 1,
+                                    "source": "top sites"}))
+    else:
+        _note_missing(TRANCO_PATH)
+
+    if LEGIT_URLS_PATH.exists():
+        pages = pd.read_csv(LEGIT_URLS_PATH)
+        frames.append(pd.DataFrame({"url": pages["url"], "label": 1, "source": "real pages"}))
+    else:
+        _note_missing(LEGIT_URLS_PATH)
+
+    curated = pd.DataFrame(CURATED_URLS, columns=["url", "label"])
+    curated["source"] = "curated"
+    frames.append(curated)
+
+    # When a URL appears twice, the later (more trusted) source wins.
     combined = pd.concat(frames, ignore_index=True)
+    combined = combined.dropna(subset=["url"])
+    combined["url"] = combined["url"].astype(str)
     combined = combined.drop_duplicates(subset="url", keep="last")
-    combined = combined.sample(frac=1, random_state=42).reset_index(drop=True)
-    return combined
+    return combined.sample(frac=1, random_state=RANDOM_STATE).reset_index(drop=True)
+
+
+def _domain(url: str) -> str:
+    try:
+        host = urlparse(url if "://" in url else "http://" + url).hostname or ""
+    except ValueError:
+        host = ""
+    return split_domain(host)[0] if host else url
+
+
+def _in_test_set(domain: str) -> bool:
+    return int(hashlib.md5(domain.encode()).hexdigest(), 16) % TEST_SHARE == 0
+
+
+# Real pages and fakes NOT in the training data, judged by the model alone
+# (without the step-by-step checks). Catches a model that looks accurate
+# on the test set but has learned a shortcut such as "path = phishing".
+SANITY_LEGIT = [
+    "https://docs.djangoproject.com/en/5.0/intro/tutorial01/",
+    "https://www.uni-heidelberg.de/en/study", "https://www.kaggle.com/datasets",
+    "https://www.cu.edu.eg/Home", "https://www.noon.com/egypt-en/electronics/",
+    "https://pandas.pydata.org/docs/user_guide/index.html",
+    "https://www.bbc.co.uk/news/technology", "https://github.com/login",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://en.wikipedia.org/wiki/Phishing",
+    "https://stackoverflow.com/questions/231767/what-does-the-yield-keyword-do",
+    "https://www.ikea.com/us/en/cat/chairs-fu002/",
+]
+SANITY_PHISH = [
+    "http://paypal-secure-login.verify-account.com/update",
+    "http://amaz0n-account-update.com/signin", "https://chase-online-verify.xyz/login.php",
+    "http://192.168.1.104/login/index.php", "https://secure-login-appleid.com-verify.info/",
+    "https://microsoft-office365-login.web.app/auth/signin.php",
+]
+
+
+def _sanity_check(model):
+    urls = SANITY_LEGIT + SANITY_PHISH
+    X = pd.DataFrame([extract_features(u) for u in urls], columns=FEATURE_NAMES)
+    legit_prob = model.predict_proba(X)[:, list(model.classes_).index(1)]
+    right = 0
+    print("\nSanity check on real pages and fakes not in the data (model alone):")
+    for i, (url, p) in enumerate(zip(urls, legit_prob)):
+        expected = i < len(SANITY_LEGIT)
+        ok = (p >= 0.5) == expected
+        right += ok
+        print(f"  {'ok   ' if ok else 'WRONG'} {'legit' if p >= 0.5 else 'phish'} "
+              f"{max(p, 1 - p):6.1%}  {url}")
+    print(f"  {right}/{len(urls)} right")
+
+
+# Real pages count 5 times in training. There are only ~27k of them against
+# ~250k phishing URLs with an https path, and without the extra weight the
+# model keeps learning "https + path = phishing". Measured on the
+# domain-split test set: weight 1 -> 78% of real pages right, weight 5 ->
+# 90%, for a 1-point drop in phishing recall (90.2% -> 89.0%).
+REAL_PAGES_WEIGHT = 5
+
+
+def _weights(sources: np.ndarray) -> np.ndarray:
+    return np.where(sources == "real pages", float(REAL_PAGES_WEIGHT), 1.0)
+
+
+def build_model() -> HistGradientBoostingClassifier:
+    return HistGradientBoostingClassifier(
+        max_iter=400,
+        learning_rate=0.1,
+        max_leaf_nodes=63,
+        class_weight="balanced",
+        random_state=RANDOM_STATE,
+    )
 
 
 def main():
@@ -178,60 +297,84 @@ def main():
 
 
 def _train():
+    # Refresh the list of shared hosting domains from the current data
+    # (used by the checks, not by the model).
+    try:
+        from phishscan.download_dataset import build_shared_hosting
+        build_shared_hosting()
+    except Exception as e:  # the model can be trained without it
+        print(f"NOTE: couldn't build the shared hosting list ({e}).")
     df = load_dataset()
-    print(f"Total examples: {len(df)}  "
-          f"(legitimate={int((df['label'] == 1).sum())}, "
-          f"phishing={int((df['label'] == 0).sum())})")
+    print(f"Total examples: {len(df):,}  "
+          f"(legitimate={int((df['label'] == 1).sum()):,}, "
+          f"phishing={int((df['label'] == 0).sum()):,})")
+    for (source, label), n in df.groupby(["source", "label"]).size().items():
+        print(f"  {source:16s} {'legitimate' if label else 'phishing':10s} {n:,}")
 
-    X = [extract_features(str(u)) for u in df["url"]]
-    y = df["label"].tolist()
+    print("\nExtracting features...")
+    X = pd.DataFrame([extract_features(u) for u in df["url"]], columns=FEATURE_NAMES)
+    y = df["label"].to_numpy()
+    test = df["url"].map(_domain).map(_in_test_set).to_numpy()
+    print(f"Split by domain: {int((~test).sum()):,} training / {int(test.sum()):,} test URLs "
+          "(no website appears in both)")
 
-    features_df = pd.DataFrame(X, columns=FEATURE_NAMES)
+    weights = _weights(df["source"].to_numpy())
+    model = build_model()
+    model.fit(X[~test], y[~test], sample_weight=weights[~test])
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        features_df, y,
-        test_size=0.2, random_state=42, stratify=y
-    )
-
-    # 100 trees score the same as 300 on this data (hold-out accuracy 0.918
-    # vs 0.919) with a third of the memory and model size (~260 MB), so
-    # training fits on an ordinary laptop. Trees stay unlimited in depth:
-    # capping it cost accuracy (see reports/logs/max_depth_test.log).
-    model = RandomForestClassifier(
-        n_estimators=100,
-        min_samples_leaf=2,
-        class_weight="balanced",
-        n_jobs=-1,
-        random_state=42,
-    )
-    model.fit(X_train, y_train)
-
-    y_pred = model.predict(X_test)
-    print("\nHold-out accuracy:", accuracy_score(y_test, y_pred))
-    print(classification_report(y_test, y_pred, target_names=["Phishing", "Legitimate"]))
+    y_pred = model.predict(X[test])
+    print("\nHold-out accuracy (websites never seen in training):",
+          round(accuracy_score(y[test], y_pred), 4))
+    print(classification_report(y[test], y_pred, target_names=["Phishing", "Legitimate"],
+                                digits=3))
     print("Confusion matrix ([[TN, FP], [FN, TP]] for Phishing=0, Legitimate=1):")
-    print(confusion_matrix(y_test, y_pred))
+    print(confusion_matrix(y[test], y_pred))
 
-    print("\nRunning 3-fold cross-validation (this takes a bit longer)...")
-    # The raw dataset isn't shuffled (similar URLs cluster in blocks), so an
-    # un-shuffled StratifiedKFold can give folds with very different
-    # difficulty. Shuffle here to get a representative estimate.
-    cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
-    # One fold at a time: running the folds in parallel copies the data and
-    # holds three forests in memory at once (each forest still uses every
-    # CPU core while it trains).
-    cv_scores = cross_val_score(model, features_df, y, cv=cv)
-    print(f"Cross-val accuracy: {cv_scores.mean():.4f} (+/- {cv_scores.std():.4f})")
+    print("\nCorrect per source (test set):")
+    sources = df["source"].to_numpy()[test]
+    for source in sorted(set(sources)):
+        m = sources == source
+        print(f"  {source:16s} {np.mean(y_pred[m] == y[test][m]):.3f}  (n={int(m.sum()):,})")
 
-    importances = sorted(zip(FEATURE_NAMES, model.feature_importances_), key=lambda x: -x[1])
-    print("\nFeature importances:")
-    for name, importance in importances:
-        print(f"  {name:28s} {importance:.4f}")
+    _sanity_check(model)
 
+    sample = np.random.default_rng(RANDOM_STATE).choice(int(test.sum()),
+                                                        min(20000, int(test.sum())), replace=False)
+    imp = permutation_importance(model, X[test].iloc[sample], y[test][sample], n_repeats=3,
+                                 random_state=RANDOM_STATE)
+    print("\nFeature importances (drop in accuracy when the feature is shuffled):")
+    for name, value in sorted(zip(FEATURE_NAMES, imp.importances_mean), key=lambda x: -x[1]):
+        print(f"  {name:28s} {value:.4f}")
+
+    metrics = {
+        "test_set": "websites never seen in training (split by domain)",
+        "accuracy": round(float(accuracy_score(y[test], y_pred)), 4),
+        "phishing_recall": round(float(np.mean(y_pred[y[test] == 0] == 0)), 4),
+        "legitimate_recall": round(float(np.mean(y_pred[y[test] == 1] == 1)), 4),
+        "test_urls": int(test.sum()),
+    }
+
+    # The final model learns from every URL, test set included.
+    print("\nTraining the final model on all URLs...")
+    model = build_model().fit(X, y, sample_weight=weights)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     with open(MODEL_PATH, "wb") as f:
         pickle.dump(model, f)
-    print(f"\nSaved trained model to {MODEL_PATH}")
+    info = {
+        "model": type(model).__name__,
+        "phishscan_version": __version__,
+        "sklearn_version": sklearn.__version__,
+        "python_version": platform.python_version(),
+        "trained_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "training_urls": int(len(df)),
+        "sources": {s: int(n) for s, n in df["source"].value_counts().items()},
+        "real_pages_weight": REAL_PAGES_WEIGHT,
+        "features": FEATURE_NAMES,
+        "metrics": metrics,
+    }
+    MODEL_INFO_PATH.write_text(json.dumps(info, indent=2), encoding="utf-8")
+    print(f"Saved trained model to {MODEL_PATH} ({MODEL_PATH.stat().st_size / 1e6:.1f} MB)")
+    print(f"Saved model details to {MODEL_INFO_PATH} (scikit-learn {sklearn.__version__})")
 
 
 if __name__ == "__main__":

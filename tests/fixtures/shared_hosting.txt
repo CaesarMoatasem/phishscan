@@ -1,0 +1,6 @@
+# A few domains where anyone can get a subdomain, for the tests.
+duckdns.org
+pages.dev
+blogspot.com
+github.io
+weebly.com

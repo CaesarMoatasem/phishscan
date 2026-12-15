@@ -26,7 +26,10 @@
 <body>
 
 <div class="console">
-  <div class="console__eyebrow">PHISHSCAN</div>
+  <div class="topbar">
+    <div class="console__eyebrow">PHISHSCAN</div>
+    <a class="topbar__link" href="{{ url_for('settings_page') }}">Settings</a>
+  </div>
   <h1>Paste a link. We'll scan it for phishing signals.</h1>
   <p class="subhead">A trained model reads the URL, then step-by-step checks look up its DNS, IP owner, domain age, certificate and public phishing lists — the page itself is never opened.</p>
 
@@ -111,7 +114,8 @@
   {% endif %}
 
   <div class="disclaimer">
-    The First DEMO version of this tool.
+    PhishScan {{ version }} &middot; A verdict is an estimate, not proof: if in doubt, don't open the link
+    and type the site's address yourself.
   </div>
 </div>
 

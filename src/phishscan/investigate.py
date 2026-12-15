@@ -20,7 +20,8 @@ opens the web page itself:
 
   1. HTTP or HTTPS        is the connection encrypted?
   2. Famous-site check    a well-known site, or a lookalike of one?
-  3. Phishing lists       on OpenPhish or Phishing.Database right now?
+  3. Phishing lists       on OpenPhish or Phishing.Database right now, and
+                          on Google Safe Browsing (with a free API key)?
   4. Domain exists (DNS)  does the name lead to a server, and which IP?
   5. IP owner             who runs the network behind that IP (RDAP)?
   6. Domain age           when was the domain registered (RDAP)?
@@ -29,6 +30,8 @@ opens the web page itself:
 Checks 3-7 go online: the domain is looked up in DNS and on rdap.org, the
 server is asked for its certificate (port 443, no page is requested), and
 the public phishing lists are downloaded and cached in data/blocklists/.
+With GOOGLE_SAFE_BROWSING_API_KEY set (in .env), the URL is also sent to
+Google's Safe Browsing Lookup API.
 Run with online=False (phishscan --offline) to skip them.
 
 Each check is {"step", "name", "status", "finding"} where status is
@@ -37,7 +40,9 @@ ok / info / warn / bad / skipped.
 
 import ipaddress
 import json
+import os
 import urllib.error
+import urllib.parse
 import socket
 import ssl
 import time
@@ -129,11 +134,33 @@ def check_scheme(url: str):
 
 def check_lookalike(url: str):
     name = "Famous site or lookalike"
+    target = lookalike.redirect_target(url)
+    if target:
+        return _check(2, name, "warn",
+                      f"This link passes you on to another address, {target}. A "
+                      "famous site's name at the start says nothing about where you "
+                      "end up - judge the link by its destination.")
+    trusted = lookalike.trusted_site(url)
+    if trusted:
+        domain, rank = trusted
+        c = _check(2, name, "ok",
+                   f"{domain} is one of the most popular websites in the world "
+                   f"(rank {rank:,}), so it's trusted unless it's on a phishing list.")
+        c["trusted"] = True
+        return c
+    if lookalike.hosts_user_content(url):
+        return _check(2, name, "warn",
+                      "This is a service where anyone can publish pages, files or forms "
+                      "(for example Google Docs, GitHub Pages, Firebase or a link "
+                      "shortener). Its famous name doesn't vouch for this page - "
+                      "phishers use such services often.")
     rank = lookalike.known_rank(url)
     if rank:
-        return _check(2, name, "ok",
-                      f"The domain is a well-known site (popularity rank {rank:,} of "
-                      f"the top ~52,000).")
+        c = _check(2, name, "ok",
+                   f"The domain is a known site (popularity rank {rank:,} of "
+                   f"the top ~52,000).")
+        c["known_rank"] = rank
+        return c
     hit = lookalike.check(url)
     if hit and hit["strong"]:
         return _check(2, name, "bad", hit["message"] + ".")
@@ -145,6 +172,54 @@ def check_lookalike(url: str):
 
 
 # --- 3. Phishing lists -------------------------------------------------------
+
+SAFE_BROWSING_URL = "https://safebrowsing.googleapis.com/v4/threatMatches:find"
+SAFE_BROWSING_THREATS = {
+    "SOCIAL_ENGINEERING": "phishing / deceptive site",
+    "MALWARE": "malware",
+    "UNWANTED_SOFTWARE": "unwanted software",
+    "POTENTIALLY_HARMFUL_APPLICATION": "harmful app",
+}
+
+
+def safe_browsing(url: str):
+    """Ask Google Safe Browsing about the URL.
+
+    Returns ("listed", [threat names]), ("clean", None), ("no key", None)
+    or ("error", message). Needs GOOGLE_SAFE_BROWSING_API_KEY.
+    """
+    key = os.environ.get("GOOGLE_SAFE_BROWSING_API_KEY", "").strip()
+    if not key:
+        return "no key", None
+    from phishscan import __version__
+    body = {
+        "client": {"clientId": "phishscan", "clientVersion": __version__},
+        "threatInfo": {
+            "threatTypes": list(SAFE_BROWSING_THREATS),
+            "platformTypes": ["ANY_PLATFORM"],
+            "threatEntryTypes": ["URL"],
+            "threatEntries": [{"url": url.strip()}],
+        },
+    }
+    req = urllib.request.Request(
+        f"{SAFE_BROWSING_URL}?key={urllib.parse.quote(key)}",
+        data=json.dumps(body).encode(), method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            data = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 403):
+            return "error", "Google rejected the API key (check GOOGLE_SAFE_BROWSING_API_KEY)"
+        if e.code == 429:
+            return "error", "the daily Google Safe Browsing quota is used up"
+        return "error", f"Google Safe Browsing answered HTTP {e.code}"
+    except (OSError, ValueError):
+        return "error", "Google Safe Browsing didn't answer"
+    threats = sorted({SAFE_BROWSING_THREATS.get(m.get("threatType"), m.get("threatType", "?"))
+                      for m in data.get("matches", [])})
+    return ("listed", threats) if threats else ("clean", None)
+
 
 def _blocklist(name: str) -> set:
     url, file, max_age = BLOCKLISTS[name]
@@ -164,6 +239,12 @@ def _blocklist(name: str) -> set:
 
 def check_blocklists(url: str):
     name = "Known phishing lists"
+    google, google_detail = safe_browsing(url)
+    if google == "listed":
+        return _check(3, name, "bad",
+                      f"Google Safe Browsing lists this URL as dangerous "
+                      f"({', '.join(google_detail)}). Chrome, Firefox and Safari warn "
+                      "before opening it.")
     _, p = _parse(url)
     host = (p.hostname or "").lower()
     domain = lookalike.split_domain(host)[0]
@@ -186,12 +267,21 @@ def check_blocklists(url: str):
     if found:
         return _check(3, name, "bad",
                       f"Listed as an active phishing site on {' and '.join(found)}.")
-    if failed and len(failed) == len(BLOCKLISTS):
-        return _check(3, name, "skipped", "Couldn't download the phishing lists (offline?).")
     checked = [n for n in BLOCKLISTS if n not in failed]
+    if google == "clean":
+        checked.append("Google Safe Browsing")
+    if not checked:
+        return _check(3, name, "skipped", "Couldn't reach the phishing lists (offline?).")
+    note = ""
+    if google == "no key":
+        note = (" Add a free Google Safe Browsing key for a stronger check "
+                "(phishscan config).")
+    elif google == "error":
+        note = f" (Google Safe Browsing not checked: {google_detail}.)"
     return _check(3, name, "ok",
-                  f"Not on {' or '.join(checked)} (public lists of active phishing sites). "
-                  "New phishing sites often aren't listed yet.")
+                  f"Not on {', '.join(checked[:-1]) + ' or ' if len(checked) > 1 else ''}"
+                  f"{checked[-1]} (lists of known dangerous sites). New phishing sites "
+                  f"often aren't listed yet.{note}")
 
 
 # --- 4 / 5. DNS and IP owner -------------------------------------------------
@@ -269,6 +359,19 @@ def check_domain_age(host: str):
         data = json.loads(_get(f"https://rdap.org/domain/{domain}"))
     except urllib.error.HTTPError as e:
         if e.code == 404:
+            try:
+                answer = e.read().decode("utf-8", "replace")
+            except Exception:
+                answer = ""
+            if "No RDAP service" in answer:
+                # Some registries (.de, .eg, ...) don't publish registration
+                # data over RDAP at all; that says nothing about the domain.
+                tld = domain.rsplit(".", 1)[-1]
+                c = _check(6, name, "skipped",
+                           f"The .{tld} registry doesn't publish registration dates "
+                           "online (no RDAP service), so the age is unknown.")
+                c["no_rdap"] = True
+                return c
             return _check(6, name, "bad",
                           f"{domain} is not registered at all - nobody owns this name.")
         return _check(6, name, "skipped", f"The registry for {domain} didn't answer.")
@@ -290,14 +393,28 @@ def check_domain_age(host: str):
                       f"{domain} is young: registered {days} days ago ({when}).")
     years = days / 365.25
     age = f"{years:.0f} years" if years >= 1.5 else f"{days} days"
-    return _check(6, name, "ok", f"{domain} was registered {age} ago ({when}).")
+    c = _check(6, name, "ok", f"{domain} was registered {age} ago ({when}).")
+    c["age_days"] = days
+    return c
 
 
 # --- 7. HTTPS certificate ----------------------------------------------------
 
+def _tls_context() -> ssl.SSLContext:
+    """Verify certificates like a browser does: with the operating system's
+    own verifier (truststore) where available, which also fetches missing
+    intermediate certificates. Python's built-in store can't, and would call
+    valid sites such as docs.djangoproject.com invalid."""
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:
+        return ssl.create_default_context()
+
+
 def check_certificate(host: str, port: int = 443):
     name = "HTTPS certificate"
-    ctx = ssl.create_default_context()
+    ctx = _tls_context()
     try:
         with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as tls:
@@ -307,10 +424,17 @@ def check_certificate(host: str, port: int = 443):
         return _check(7, name, "bad",
                       f"The server's certificate is NOT valid ({reason}). A browser would "
                       "show a security warning - don't continue past it.")
-    except (ssl.SSLError, OSError):
+    except (TimeoutError, socket.timeout, ConnectionResetError, ConnectionAbortedError):
+        return _check(7, name, "skipped",
+                      "The server didn't complete an HTTPS connection in time, so its "
+                      "certificate couldn't be checked.")
+    except ConnectionRefusedError:
         return _check(7, name, "warn",
                       "The server doesn't offer HTTPS, so the site can only be used "
                       "unencrypted.")
+    except (ssl.SSLError, OSError) as e:
+        return _check(7, name, "warn",
+                      f"Couldn't set up a secure HTTPS connection ({e.__class__.__name__}).")
     issuer = dict(x[0] for x in cert.get("issuer", ()))
     who = issuer.get("organizationName") or issuer.get("commonName") or "unknown"
     until = cert.get("notAfter", "")
@@ -360,11 +484,44 @@ def investigate(url: str, online: bool = True) -> list:
 
 
 def summarize(checks: list):
-    """(decides_phishing, reason, red flags) from the checks."""
+    """(verdict the checks decide or None, reason, red flags).
+
+    "Phishing" when the URL is on a phishing list or imitates a famous
+    site; "Legitimate" when it is a trusted top site and no check found
+    anything bad, or an established site (see _established); otherwise
+    None (the model's verdict stands).
+    """
     flags = [c["finding"] for c in checks if c["status"] in ("bad", "warn")]
     for c in checks:
         if c["status"] == "bad" and c["step"] == 3:
-            return True, "listed on a public phishing list", flags
+            return "Phishing", "listed on a public phishing list", flags
         if c["status"] == "bad" and c["step"] == 2:
-            return True, "imitates a famous website", flags
-    return False, None, flags
+            return "Phishing", "imitates a famous website", flags
+    if any(c.get("trusted") for c in checks) and not any(c["status"] == "bad" for c in checks):
+        return "Legitimate", "one of the most popular websites, on no phishing list", flags
+    if _established(checks):
+        return "Legitimate", ("an established, well-known website with a valid "
+                              "certificate and on no phishing list"), flags
+    return None, None, flags
+
+
+ESTABLISHED_DAYS = 2 * 365
+# Where the registry publishes no dates (.de, .eg, ...), a site must be
+# this popular instead.
+ESTABLISHED_TOP_WITHOUT_AGE = 10_000
+
+
+def _established(checks: list) -> bool:
+    """A known site (top ~52,000) registered 2+ years ago - or a top-10,000
+    site whose registry publishes no dates - with a valid certificate, on no
+    phishing list, and no check found anything wrong. Needs the online
+    checks: offline the model's verdict stands."""
+    by_step = {c["step"]: c for c in checks}
+    rank = by_step.get(2, {}).get("known_rank")
+    age = by_step.get(6, {})
+    old_enough = (age.get("age_days", 0) >= ESTABLISHED_DAYS
+                  or (age.get("no_rdap") and rank and rank <= ESTABLISHED_TOP_WITHOUT_AGE))
+    return (bool(rank) and bool(old_enough)
+            and by_step.get(3, {}).get("status") == "ok"
+            and by_step.get(7, {}).get("status") == "ok"
+            and all(c["status"] in ("ok", "info") or c.get("no_rdap") for c in checks))
