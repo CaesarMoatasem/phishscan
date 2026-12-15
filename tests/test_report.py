@@ -14,7 +14,9 @@
 
 """Scan reports are saved as a matching PDF + JSON pair."""
 
+import io
 import json
+import urllib.error
 from datetime import datetime
 
 from phishscan import ai_analysis
@@ -237,3 +239,56 @@ def test_checks_show_a_label_instead_of_a_percentage(monkeypatch):
 
     report = build_report([r])
     assert json.loads(json.dumps(report))["results"][0]["confidence"] == 97.1
+
+
+def _http_error(code, body):
+    return urllib.error.HTTPError("http://127.0.0.1:11434/api/chat", code, "Bad Request",
+                                  {}, io.BytesIO(body))
+
+
+def test_ollama_400_shows_the_reason(monkeypatch):
+    # Every v1.1.0 report said only "HTTP Error 400: Bad Request".
+    def request(path, body=None, timeout=5):
+        if path == "/api/show":
+            raise urllib.error.URLError("no show")
+        raise _http_error(400, b'{"error":"\\"nomic-embed-text\\" does not support chat"}')
+    monkeypatch.setattr(ai_analysis, "_ollama_request", request)
+    monkeypatch.setattr(ai_analysis, "ollama_models", lambda: ["nomic-embed-text:latest"])
+    result = ai_analysis.analyze(RESULTS, model="nomic-embed-text")
+    assert "does not support chat" in result["error"]
+    assert "HTTP 400" in result["error"] and "PHISHSCAN_OLLAMA_MODEL" in result["error"]
+
+
+def test_default_ollama_model_skips_embedding_models(monkeypatch):
+    caps = {"embeddinggemma:latest": ["embedding"], "gemma3:latest": ["completion", "vision"]}
+    monkeypatch.setattr(ai_analysis, "ollama_models", lambda: sorted(caps))
+    monkeypatch.setattr(ai_analysis, "_ollama_capabilities", lambda m: caps[m])
+    assert ai_analysis.resolve() == ("ollama", "gemma3:latest")
+
+    monkeypatch.setattr(ai_analysis, "ollama_models", lambda: ["embeddinggemma:latest"])
+    try:
+        ai_analysis.resolve()
+        raise AssertionError("expected AIUnavailable")
+    except ai_analysis.AIUnavailable as e:
+        assert "embedding model" in str(e)
+
+
+def test_ollama_think_error_is_retried_without_think(monkeypatch):
+    sent = []
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+    def request(path, body=None, timeout=5):
+        if path == "/api/show":
+            return Reply(b'{"capabilities": ["completion", "thinking"]}')
+        sent.append(dict(body))
+        if "think" in body:
+            raise _http_error(400, b'{"error":"invalid think value: false"}')
+        return Reply(b'{"message": {"content": "VERDICT: DANGEROUS"}, "done": true}\n')
+    monkeypatch.setattr(ai_analysis, "_ollama_request", request)
+    monkeypatch.setattr(ai_analysis, "ollama_models", lambda: ["gpt-oss:20b"])
+    result = ai_analysis.analyze(RESULTS)
+    assert result["text"] == "VERDICT: DANGEROUS"
+    assert "think" in sent[0] and "think" not in sent[1]

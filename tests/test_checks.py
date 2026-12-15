@@ -168,3 +168,53 @@ def test_public_suffixes_split_domains_correctly():
     assert lookalike.split_domain("www.cu.edu.eg")[0] == "cu.edu.eg"
     assert lookalike.split_domain("mail.google.com") == ("google.com", "google", "com")
     assert lookalike.split_domain("duckdns.org")[0] == "duckdns.org"
+
+
+def test_domain_age_is_rounded_down():
+    from datetime import date
+    # The scan report that showed "11 years ago" for this date.
+    assert investigate._age_text(date(2016, 4, 14), date(2026, 12, 15)) == "10 years and 8 months"
+    assert investigate._age_text(date(2016, 4, 14), date(2026, 4, 13)) == "9 years and 11 months"
+    assert investigate._age_text(date(2016, 4, 14), date(2026, 4, 14)) == "10 years"
+    assert investigate._age_text(date(2025, 11, 15), date(2026, 12, 15)) == "1 year and 1 month"
+    assert investigate._age_text(date(2026, 6, 1), date(2026, 12, 15)) == "6 months"
+
+
+def test_domain_age_finding_uses_years_and_months(monkeypatch):
+    from datetime import date
+    answer = b'{"events": [{"eventAction": "registration", "eventDate": "2016-04-14T00:00:00Z"}]}'
+    monkeypatch.setattr(investigate, "_get", lambda url, **kw: answer)
+    monkeypatch.setattr(investigate, "_today", lambda: date(2026, 12, 15))
+    c = investigate.check_domain_age("dvr091lmp0.simafumigaciones.com")
+    assert c["status"] == "ok"
+    assert "registered 10 years and 8 months ago (2016-04-14)" in c["finding"]
+
+
+def test_dns_sinkhole_makes_steps_4_5_and_7_agree(monkeypatch):
+    # An internet provider blocking a site through DNS: ::1 plus the
+    # address of its own block page (seen for ledger-start-download.pages.dev).
+    monkeypatch.setattr(investigate, "_resolve", lambda host: ["213.14.227.50", "::1"])
+    looked_up = []
+    monkeypatch.setattr(investigate, "_get", lambda url, **kw: looked_up.append(url) or b"{}")
+    monkeypatch.setattr(investigate, "check_blocklists",
+                        lambda url: investigate._check(3, "Known phishing lists", "ok", "Not listed."))
+    monkeypatch.setattr(investigate, "check_certificate",
+                        lambda *a: (_ for _ in ()).throw(AssertionError("cert checked")))
+    checks = {c["step"]: c for c in investigate.investigate("https://blocked.pages.dev/")}
+
+    assert checks[4]["status"] == "warn" and checks[4].get("blocked")
+    assert "::1" in checks[4]["finding"] and "blocks the site through DNS" in checks[4]["finding"]
+    assert checks[5]["status"] == "skipped" and "sinkholed" in checks[5]["finding"]
+    assert "213.14.227.50" not in checks[5]["finding"]
+    assert not any("/ip/" in url for url in looked_up)    # no IP owner lookup at all
+    assert checks[7]["status"] == "skipped" and "blocked" in checks[7]["finding"]
+
+
+def test_public_dns_answer_still_gets_an_owner(monkeypatch):
+    monkeypatch.setattr(investigate, "_resolve", lambda host: ["64.225.33.18"])
+    dns, ips = investigate.check_dns("example.com")
+    assert dns["status"] == "ok" and not dns.get("blocked")
+    monkeypatch.setattr(investigate, "_get",
+                        lambda url, **kw: b'{"name": "DIGITALOCEAN", "country": "US"}')
+    owner = investigate.check_ip_owner(ips, bool(dns.get("blocked")))
+    assert "64.225.33.18 belongs to the network DIGITALOCEAN" in owner["finding"]
