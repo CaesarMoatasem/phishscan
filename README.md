@@ -245,6 +245,12 @@ phishscan https://example.com --model gemma4:12b   # a specific Ollama model
 phishscan https://example.com --ai claude          # Claude instead
 ```
 
+`phishscan models` lists the Ollama models you have. To make one the
+default, run `phishscan config set PHISHSCAN_OLLAMA_MODEL gemma3`. Without
+a default, PhishScan uses the first installed model that can write text.
+It skips embedding-only models such as `nomic-embed-text`, which Ollama
+can't use for an explanation.
+
 The AI reads the results of the checks; it doesn't look anything up
 itself, so it can't invent facts about the site. The first answer after
 starting Ollama can take a few minutes while the model loads. If the AI
@@ -306,9 +312,9 @@ URL ──► model (text only) ──► 7 checks ──► final verdict ─�
 | 1 | HTTP or HTTPS | HTTP isn't encrypted: anyone on the same Wi-Fi can read a typed password. HTTPS is, but a padlock doesn't prove a site is honest |
 | 2 | Famous site or lookalike | one of the most popular sites, or an imitation: `ydoutube.com`, `amaz0n.com`, `rnicrosoft.com`, `youtube.xyz`, `paypal-login.example.com` |
 | 3 | Known phishing lists | [OpenPhish](https://openphish.com), [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database), and [Google Safe Browsing](https://safebrowsing.google.com) with a key |
-| 4 | Domain exists (DNS) | whether the name leads to a server, and its IP address |
-| 5 | IP owner | which organisation runs that network (RDAP) |
-| 6 | Domain age | when the domain was registered; brand-new domains are a classic sign |
+| 4 | Domain exists (DNS) | whether the name leads to a server, and its IP address. An answer like `::1` or `127.0.0.1` means your network or internet provider probably blocks the site (a DNS "sinkhole") |
+| 5 | IP owner | which organisation runs that network (RDAP). Skipped when step 4 looks blocked, since the address would be the provider's block page, not the site |
+| 6 | Domain age | when the domain was registered, in whole years and months; brand-new domains are a classic sign |
 | 7 | HTTPS certificate | whether the server's certificate is valid for that name |
 
 **The final verdict** is the model's, except when the checks know better:
@@ -433,6 +439,16 @@ them.
 - **"Windows Smart App Control blocked one of its library files"**: right
   after a restart Windows may not have checked the file online yet; wait a
   minute and run the command again.
+- **AI analysis errors** now include what Ollama or Claude said was
+  wrong, for example `HTTP 400 Bad Request: "nomic-embed-text" does not
+  support chat`. That one means the model can't write text: pick another
+  with `phishscan models` and `phishscan config set
+  PHISHSCAN_OLLAMA_MODEL NAME`. (Before 1.1.1 the message was only
+  "HTTP Error 400: Bad Request".)
+- **Step 4 says the site "points to a private/local address"**: a real
+  website never does. Your network or internet provider most likely blocks
+  the site through DNS, so its real server can't be seen from your
+  connection, and steps 5 and 7 are skipped. Treat the link as dangerous.
 - **"AI analysis failed: HTTP Error 500"**: Ollama couldn't load the model
   (often right after a restart, or not enough graphics memory). Run the
   command again, or try a smaller model.
