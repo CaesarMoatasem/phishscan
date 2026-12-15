@@ -28,22 +28,45 @@ $ phishscan https://www.ydoutube.com --no-ai
   Verdict:    PHISHING  (Imitates a famous site)
               decided by the checks: imitates a famous website (the model alone said Legitimate, 95.5%)
   Checks:
-    1. [ok] HTTP or HTTPS
-    2. [X]  Famous site or lookalike
+    1. ✓  HTTP or HTTPS
+    2. ✗  Famous site or lookalike
          Looks like youtube.com with a letter changed (ydoutube.com) - a
          common fake-site trick.
-    3. [ok] Known phishing lists
-    4. [X]  Domain exists (DNS)
+    3. ✓  Known phishing lists
+    4. ✗  Domain exists (DNS)
          www.ydoutube.com does not exist (no DNS record). The link is
          broken or made up, or the site was already taken down.
-    5. [-]  Who runs the server (IP owner)
-    6. [X]  Domain age
+    5. –  Who runs the server (IP owner)
+    6. ✗  Domain age
          ydoutube.com is not registered at all - nobody owns this name.
-    7. [-]  HTTPS certificate
+    7. –  HTTPS certificate
 ```
+
+(✓ fine, ✗ a problem, ! a warning, – skipped. Some explanations are
+shortened here.)
+
+## Quick start
+
+```bash
+git clone https://github.com/CaesarMoatasem/phishscan.git
+cd phishscan
+./install.sh                 # Windows (PowerShell): .\install.ps1
+```
+
+Open a new terminal, then:
+
+```bash
+phishscan doctor                         # check that everything works
+phishscan https://github.com/login       # check a link
+phishscan                                # or use the website
+```
+
+You can delete the `phishscan` folder you cloned afterwards: PhishScan
+runs from its own folder. Details for each system are under [Install](#install).
 
 ## Contents
 
+- [Quick start](#quick-start)
 - [Install](#install)
 - [Using PhishScan](#using-phishscan)
 - [Settings and API keys](#settings-and-api-keys)
@@ -156,9 +179,10 @@ C:\Users\<you>\PhishScan\  Windows
 phishscan uninstall
 ```
 
-Asks first, then removes the command and the PhishScan folder, including
-your reports and `.env`. A folder containing `.git` (your cloned copy) is
-never deleted.
+Works the same on every system. It asks first, then removes the command
+and the PhishScan folder, including your reports and `.env`. A folder
+containing `.git` (your cloned copy) is never deleted. Ollama and its
+models are not touched.
 
 ## Using PhishScan
 
@@ -348,7 +372,7 @@ count five times in training, fix most of that.
 **The model alone**, on 207,426 URLs from websites it never saw (the test
 set is split by domain, so no site appears in both training and testing):
 
-| | Old model (v0.1) | v1.0 |
+| | Old model (v0.1) | Since v1.0 |
 |---|---|---|
 | Accuracy | 85.8% | **92.0%** |
 | Currently active phishing caught | 68% | **88.7%** |
@@ -395,6 +419,15 @@ RandomForest, XGBoost, LightGBM and SVM.
 
 ## Troubleshooting
 
+Start with `phishscan doctor`: it finds most problems and says how to fix
+them.
+
+- **`phishscan: command not found`** right after installing: open a new
+  terminal window, so it reads the updated PATH. The command is in
+  `~/.local/bin` (Linux and macOS).
+- **The installer stopped with an error** (Linux and macOS): the last lines
+  of `~/.phishscan/install.log` are shown; the full log has every detail.
+  Fix the cause and run `./install.sh` again: it continues where it can.
 - **"running scripts is disabled"** (Windows): run
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 - **"Windows Smart App Control blocked one of its library files"**: right
@@ -429,6 +462,7 @@ with the notes from [CHANGELOG.md](CHANGELOG.md).
 ```
 src/phishscan/
 ├── cli.py                 the phishscan command
+├── doctor.py              phishscan doctor
 ├── app.py                 the local website (Flask)
 ├── predict.py             loads the model, combines model + checks
 ├── feature_extraction.py  the 21 URL features
