@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phishscan"
-version = "0.1.0"
+version = "1.0.0"
 description = "Phishing URL detector using lexical URL features and machine learning, with a Flask web UI."
 readme = "README.md"
 license = "Apache-2.0"

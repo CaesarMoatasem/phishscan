@@ -1,312 +1,367 @@
 # PhishScan — Phishing URL Detector
 
+[![Tests](https://github.com/CaesarMoatasem/phishscan/actions/workflows/tests.yml/badge.svg)](https://github.com/CaesarMoatasem/phishscan/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/CaesarMoatasem/phishscan)](https://github.com/CaesarMoatasem/phishscan/releases)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)
 
-A small Flask web app and command-line tool that checks whether a URL
-is phishing: a machine learning model trained on lexical (string-based)
-URL features, followed by step-by-step checks of the real domain, which
-a local AI (Ollama) or Claude explains in plain words.
+PhishScan checks whether a link is a phishing site, and explains why.
+It works in three layers:
 
-## Step-by-step checks
+1. **A machine-learning model** reads the URL's text (length, characters,
+   domain shape, keywords...) and gives a first verdict in milliseconds.
+2. **Seven step-by-step checks** look at the real domain: HTTP or HTTPS,
+   lookalikes of famous sites, phishing lists (including Google Safe
+   Browsing), DNS, who owns the server, how old the domain is, and its
+   HTTPS certificate. The page itself is never opened.
+3. **An AI** (a local model with [Ollama](https://ollama.com), or Claude)
+   walks through every check in plain words and ends with a verdict,
+   the reasons, and what to do.
 
-After the model's verdict, every URL goes through these checks. None of
-them opens the page itself:
+Use it from a terminal or a local website, on Windows, Linux and macOS.
+Every scan can be saved as a PDF and JSON report.
 
-| # | Check | What it finds |
-|---|---|---|
-| 1 | HTTP or HTTPS | HTTP isn't encrypted (anyone on the network can read a typed password); HTTPS is, but a padlock doesn't prove the site is honest |
-| 2 | Famous site or lookalike | a top site, or an imitation of one: `ydoutube.com`, `amaz0n.com`, `youtube.xyz`, `paypal-login.example.com` |
-| 3 | Known phishing lists | [OpenPhish](https://openphish.com) and [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database), downloaded and cached in `data/blocklists/` |
-| 4 | Domain exists (DNS) | whether the name leads to a server, and its IP address |
-| 5 | IP owner | which network runs that IP (RDAP) |
-| 6 | Domain age | when the domain was registered (RDAP); brand-new domains are a classic phishing sign |
-| 7 | HTTPS certificate | whether the server's certificate is valid for that name |
+```
+$ phishscan https://www.ydoutube.com --no-ai
 
-A URL on a phishing list, or imitating a famous site, is reported as
-**Phishing** even when the model said Legitimate (the model's own answer
-is kept in the report). Checks 3-7 go online: the domain is looked up in
-DNS and on rdap.org, and the server is asked for its certificate. Use
-`--offline` to skip them.
+  URL:        https://www.ydoutube.com
+  Verdict:    PHISHING  (95.0% confidence)
+              decided by the checks: imitates a famous website (the model alone said Legitimate, 95.5%)
+  Checks:
+    1. [ok] HTTP or HTTPS
+    2. [X]  Famous site or lookalike
+         Looks like youtube.com with a letter changed (ydoutube.com) - a
+         common fake-site trick.
+    3. [ok] Known phishing lists
+    4. [X]  Domain exists (DNS)
+         www.ydoutube.com does not exist (no DNS record). The link is
+         broken or made up, or the site was already taken down.
+    5. [-]  Who runs the server (IP owner)
+    6. [X]  Domain age
+         ydoutube.com is not registered at all - nobody owns this name.
+    7. [-]  HTTPS certificate
+```
 
-## How it works
+## Contents
 
-All source code lives in the `phishscan` package under `src/`.
+- [Install](#install)
+- [Using PhishScan](#using-phishscan)
+- [Settings and API keys](#settings-and-api-keys)
+- [How it decides](#how-it-decides)
+- [The model](#the-model)
+- [Privacy](#privacy)
+- [Troubleshooting](#troubleshooting)
+- [For developers](#for-developers)
+- [License](#license)
 
-1. `feature_extraction.py` — pulls ~20 features straight out of the
-   URL string itself (length, entropy, digit ratio, path depth, IP
-   address usage, "@" symbol, hyphens, subdomain count, HTTPS usage,
-   known shorteners, sensitive keywords, suspicious TLDs, etc.). None
-   of these need a network call, so predictions are instant. Scheme
-   (`http://`/`https://`) and a leading `www.` are normalized out of
-   the length/entropy-based features, so the verdict doesn't depend
-   on how someone happens to type the URL.
-2. `download_dataset.py` — fetches the two public datasets used for
-   training (see below) into `data/`.
-3. `train_model.py` — builds the training set from those datasets
-   plus a small hand-curated list, trains a RandomForest, and saves
-   it as `models/model.pkl`. Prints hold-out accuracy, a classification
-   report, a confusion matrix, 3-fold cross-validation, and feature
-   importances.
-4. `compare_models.py` — benchmarks RandomForest vs. XGBoost, LightGBM
-   and SVM on the same split (see [docs/MODEL_COMPARISON.md](docs/MODEL_COMPARISON.md)).
-5. `app.py` — Flask app: paste a URL, it extracts features, loads
-   the model, and shows a verdict with a confidence score and the
-   specific red flags that were detected.
-6. `config.py` — every filesystem path (data, models, reports) in one place.
+## Install
 
-## Dataset
+PhishScan installs into its own folder and adds a `phishscan` command.
+The installer creates a Python environment, downloads the training data
+(about 120 MB), and trains the model (about 2 minutes, roughly 1.5 GB of
+memory). Running the installer again updates PhishScan and keeps your
+data, model, reports and settings.
 
-Training data comes from three sources, combined in `train_model.py`:
+### Windows
 
-- **`data/raw_urls.csv`** (~410k rows) — a public benign/malicious
-  URL dataset ([faizann24/Using-machine-learning-to-detect-malicious-URLs](https://github.com/faizann24/Using-machine-learning-to-detect-malicious-URLs)),
-  labeled `good`/`bad`. This is a general web crawl, so `good` URLs
-  skew toward deep content pages rather than bare homepages.
-- **`data/top_domains.csv`** (~52k rows) — the top-ranked domains
-  from the [Majestic Million](https://majestic.com/reports/majestic-million),
-  added as legitimate examples. This fixes a real gap: bare, everyday
-  domains like `google.com` are underrepresented in a crawl dataset,
-  so without this the model had too few examples of what a real
-  top-tier site's homepage actually looks like.
-- **`CURATED_URLS`** in `train_model.py` — a small hand-picked,
-  scheme-ful list (~100 URLs) kept from the original starter set, so
-  the model still sees a few genuine http-vs-https examples.
-
-The datasets and the trained model are **not** committed to git (they're
-large and reproducible) — see `.gitignore`.
-
-## Quick install (Windows, one command)
-
-(On Linux or macOS? See [Quick install (Linux and macOS)](#quick-install-linux-and-macos-one-command).)
-
-From the project folder in PowerShell:
+Needs [Python 3.11+](https://www.python.org/downloads/) and
+[Git](https://git-scm.com). In PowerShell:
 
 ```powershell
+git clone https://github.com/CaesarMoatasem/phishscan.git
+cd phishscan
 .\install.ps1
 ```
 
-This installs PhishScan into its own folder, **`%USERPROFILE%\PhishScan`**
-(for example `C:\Users\you\PhishScan`), so it keeps working even if you
-delete the downloaded copy:
-
-```
-PhishScan\
-├── src\phishscan\     program code
-├── .venv\             Python + libraries
-├── data\              training datasets
-├── models\            trained model
-├── reports\figures\   charts (ROC curves, ...)
-├── reports\logs\      a report of every training / comparison run
-├── reports\pdf\       a PDF report of every URL scan
-├── reports\json\      the same scan reports as JSON
-└── LICENSE, NOTICE, README.md
-```
-
-It downloads the datasets, trains the model (a few minutes, first time
-only) and adds a **`phishscan`** command to PowerShell. Then, from any
-folder, in any new PowerShell window:
-
-```powershell
-phishscan                                   # start the website and open the browser
-phishscan https://www.google.com            # check a URL in the terminal
-phishscan https://www.google.com --no-ai    # ...without the AI analysis
-phishscan https://www.google.com --offline  # ...without the online checks
-phishscan models                            # AI models you can choose
-phishscan reports                           # open the reports folder
-phishscan train                             # retrain the model
-phishscan help                              # all commands
-```
-
-Options: `-InstallDir D:\Tools\PhishScan` (install somewhere else),
+Then open a **new** PowerShell window. Options: `-InstallDir D:\Tools\PhishScan`,
 `-SkipTraining` (train later with `phishscan train`).
-Running the installer again updates the program and keeps your data,
-model and reports.
 
-### Scan reports (PDF + JSON) with a live AI analysis
+### Linux and macOS
 
-Every URL check in the terminal saves a report twice, with the same name:
-
-```
-reports\pdf\scan_2026-12-15_143012.pdf     to read or share
-reports\json\scan_2026-12-15_143012.json   the same data, for other programs
-```
-
-The report holds the scan date and time, the verdict and confidence for
-each URL, its red flags, the 21 measured features, and an **AI analysis**:
-an LLM reads the scan output and explains it in plain words (risk level,
-what the red flags mean, what to do, and whether the verdict looks
-doubtful). You see the text appear live while the model writes it. On
-the website, after a scan, pick the AI in the dropdown and press
-**Generate PDF report**: the analysis streams onto the page, then
-**Download PDF** / **Download JSON** appear.
-
-#### Choosing the AI and the model
-
-| AI | Runs | Setup |
-|---|---|---|
-| **Ollama** (default) | on your computer, free, nothing leaves your PC | install [Ollama](https://ollama.com), then e.g. `ollama pull gemma3` |
-| **Claude** | Anthropic's API (`claude-opus-5-5`) | `ant auth login` (or set `ANTHROPIC_API_KEY`) |
-
-```powershell
-phishscan models                                     # list the models you can use
-phishscan https://example.com --model gemma4:12b     # pick an Ollama model
-phishscan https://example.com --ai claude            # use Claude instead
-phishscan https://example.com --no-ai                # no AI analysis
-phishscan --model gemma4:12b                         # website, model preselected
-```
-
-To change the defaults for good, set these once (then open a new
-PowerShell window):
-
-```powershell
-[Environment]::SetEnvironmentVariable("PHISHSCAN_OLLAMA_MODEL", "gemma4:12b", "User")
-[Environment]::SetEnvironmentVariable("PHISHSCAN_AI", "claude", "User")   # or "ollama"
-```
-
-Without a chosen model PhishScan uses the first model installed in
-Ollama. Big models give better explanations but are slower: the first
-report after starting Ollama can take a few minutes while the model
-loads. If the AI isn't available the scan and the report still work;
-the report says why there is no AI section. **Privacy:** with Ollama
-everything stays on your computer; with Claude the scanned URLs and their
-results are sent to Anthropic. `--no-report` skips saving the files.
-
-### Uninstall
-
-```powershell
-phishscan uninstall
-```
-
-This removes the `phishscan` command and deletes the PhishScan folder
-(program, data, trained model and reports). It asks before deleting.
-You can also run `uninstall.ps1` inside the PhishScan folder. A folder
-that contains `.git` (your cloned project) is never deleted.
-
-> **Troubleshooting**
-> - *"running scripts is disabled"*: run
->   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
-> - *"self-signed certificate in certificate chain"*: antivirus HTTPS
->   scanning or a university/company network. The installer already uses
->   the Windows certificate store; if it still fails, install on another
->   network.
-> - *"An Application Control policy has blocked this file"*: Windows
->   **Smart App Control** is blocking compiled library files (pandas,
->   scikit-learn). Use WSL, another PC, or turn Smart App Control off.
-
-## Quick install (Linux and macOS, one command)
-
-Needs Python 3.9 or newer; 3.11+ is best (on Ubuntu/Debian also
-`sudo apt install python3-venv`; on macOS `brew install python`, because
-the Mac's built-in Python is too old for the current libraries).
-From the project folder, in Terminal:
+Needs Python 3.11+ (Ubuntu/Debian: `sudo apt install python3 python3-venv`;
+macOS: `brew install python`, because the Mac's built-in Python is too
+old). In a terminal:
 
 ```bash
+git clone https://github.com/CaesarMoatasem/phishscan.git
+cd phishscan
 ./install.sh
 ```
 
-It works like the Windows installer: PhishScan goes into its own folder,
-**`~/PhishScan`**, with the same layout (`src/`, `.venv/`, `data/`,
-`models/`, `reports/pdf/`, `reports/json/`, ...). It downloads the
-datasets, trains the model, and adds a **`phishscan`** command (a small
-launcher in `~/.local/bin`, added to your PATH if needed). Open a new
-terminal, then every command above works the same way:
+Then open a **new** terminal. Options: `--dir PATH`, `--skip-training`,
+`--command NAME`, `--no-command`.
 
-```bash
-phishscan                          # start the website
-phishscan https://www.google.com   # check a URL, live AI analysis, PDF + JSON report
-phishscan models                   # AI models you can choose
-phishscan uninstall                # remove it again (asks first)
+### What gets installed
+
+```
+PhishScan/                 C:\Users\<you>\PhishScan   or   ~/PhishScan
+├── .env                   your settings and API keys
+├── src/phishscan/         the program
+├── .venv/                 Python and its libraries
+├── data/                  training datasets, cached phishing lists
+├── models/                model.pkl (~3 MB) and model.json (how it was trained)
+└── reports/
+    ├── pdf/  json/        one report per scan
+    └── logs/              a log of every training run
 ```
 
-Options: `--dir /path` (install somewhere else), `--skip-training`
-(train later with `phishscan train`), `--command NAME` (another command
-name), `--no-command`. Running `./install.sh` again updates the program
-and keeps your data, model and reports. `uninstall.sh` in the PhishScan
-folder does the same as `phishscan uninstall`; add `--yes` to skip the
-question. A folder that contains `.git` (your cloned project) is never
-deleted.
+### Uninstall
 
-For the AI analysis, install Ollama from
-[ollama.com/download](https://ollama.com/download) (on macOS also
-`brew install ollama`), then for example `ollama pull gemma3`.
+```bash
+phishscan uninstall
+```
 
-On macOS, `phishscan compare` (the XGBoost / LightGBM benchmark) also
-needs `brew install libomp`; scanning and training don't.
+Asks first, then removes the command and the PhishScan folder, including
+your reports and `.env`. A folder containing `.git` (your cloned copy) is
+never deleted.
 
-## Manual setup (any OS)
+## Using PhishScan
+
+```bash
+phishscan                                  # the website, opened in your browser
+phishscan https://example.com/login        # check a URL in the terminal
+phishscan URL1 URL2 URL3                   # several at once
+phishscan https://example.com --no-ai      # without the AI explanation (fast)
+phishscan https://example.com --offline    # without the online checks
+phishscan https://example.com --no-report  # don't save PDF/JSON
+phishscan reports                          # open the reports folder
+phishscan config                           # settings and API keys
+phishscan models                           # which AI models you can use
+phishscan --version                        # version and model details
+phishscan help                             # everything else
+```
+
+When checking URLs in a terminal, the exit code is `0` if all are
+legitimate, `1` if any is phishing, and `2` on an error, so PhishScan can
+be used in scripts.
+
+**The website** (`phishscan`) runs only on your computer, at
+http://127.0.0.1:5000. Paste a link to see the verdict and the checks;
+press **Generate PDF report** to get the AI explanation live and download
+the report. **Settings** (top right) edits your API keys.
+
+### The AI explanation
+
+| AI | Runs | Setup |
+|---|---|---|
+| **Ollama** (default) | on your computer, free, nothing leaves it | install [Ollama](https://ollama.com), then e.g. `ollama pull gemma3` |
+| **Claude** | Anthropic's API (`claude-opus-5-5`) | `ant auth login`, or `ANTHROPIC_API_KEY` in `.env` |
+
+```bash
+phishscan https://example.com --model gemma4:12b   # a specific Ollama model
+phishscan https://example.com --ai claude          # Claude instead
+```
+
+The AI reads the results of the checks; it doesn't look anything up
+itself, so it can't invent facts about the site. The first answer after
+starting Ollama can take a few minutes while the model loads. If the AI
+isn't available, the scan and the report still work.
+
+## Settings and API keys
+
+All settings live in **one file, `.env`, in the PhishScan folder**
+(`C:\Users\<you>\PhishScan\.env` or `~/PhishScan/.env`). The installer
+creates it with every setting explained. Change it in whichever way you
+like:
+
+- **Terminal:** `phishscan config` shows everything (keys masked);
+  `phishscan config set NAME VALUE`, `phishscan config unset NAME`,
+  `phishscan config edit` (opens a text editor).
+- **Website:** the **Settings** page.
+- **Any text editor:** one `NAME=value` per line.
+
+| Setting | What it does |
+|---|---|
+| `GOOGLE_SAFE_BROWSING_API_KEY` | adds Google Safe Browsing to check 3 |
+| `ANTHROPIC_API_KEY` | for `--ai claude` (not needed after `ant auth login`) |
+| `PHISHSCAN_AI` | default AI: `ollama` or `claude` |
+| `PHISHSCAN_OLLAMA_MODEL` | default Ollama model, e.g. `gemma4:12b` |
+| `OLLAMA_HOST` | if Ollama doesn't run at 127.0.0.1:11434 |
+| `PHISHSCAN_OFFLINE` | `1` = skip the online checks by default |
+
+A real environment variable with the same name wins over the file. The
+file is never committed to git and, on Linux/macOS, only you can read it.
+
+### Google Safe Browsing key
+
+Google Safe Browsing is the list Chrome, Firefox and Safari use to warn
+about dangerous sites. The key is free for non-commercial use:
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and
+   create a project (any name).
+2. Go to **APIs & Services → Library**, search for **Safe Browsing API**,
+   and press **Enable**.
+3. Go to **APIs & Services → Credentials → Create credentials → API key**,
+   and copy the key. (Recommended: **Restrict key** to the Safe Browsing
+   API.)
+4. Save it: `phishscan config set GOOGLE_SAFE_BROWSING_API_KEY <your key>`,
+   or paste it on the website's Settings page.
+
+Without a key, check 3 uses OpenPhish and Phishing.Database only and
+suggests adding one.
+
+## How it decides
+
+```
+URL ──► model (text only) ──► 7 checks ──► final verdict ──► AI explanation
+                                                          └► PDF + JSON report
+```
+
+| # | Check | What it looks at |
+|---|---|---|
+| 1 | HTTP or HTTPS | HTTP isn't encrypted: anyone on the same Wi-Fi can read a typed password. HTTPS is, but a padlock doesn't prove a site is honest |
+| 2 | Famous site or lookalike | one of the most popular sites, or an imitation: `ydoutube.com`, `amaz0n.com`, `rnicrosoft.com`, `youtube.xyz`, `paypal-login.example.com` |
+| 3 | Known phishing lists | [OpenPhish](https://openphish.com), [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database), and [Google Safe Browsing](https://safebrowsing.google.com) with a key |
+| 4 | Domain exists (DNS) | whether the name leads to a server, and its IP address |
+| 5 | IP owner | which organisation runs that network (RDAP) |
+| 6 | Domain age | when the domain was registered; brand-new domains are a classic sign |
+| 7 | HTTPS certificate | whether the server's certificate is valid for that name |
+
+**The final verdict** is the model's, except when the checks know better:
+
+- on a phishing list, or imitating a famous site → **Phishing**, even if
+  the model said Legitimate;
+- one of the ~1,000 most popular sites (`github.com/login`,
+  `en.wikipedia.org/wiki/...`) and on no list → **Legitimate**;
+- an **established** site → **Legitimate**: one of the ~52,000 known
+  sites, registered at least 2 years ago (or, where the registry publishes
+  no dates, one of the top 10,000), with a valid certificate, on no list,
+  and no check found anything wrong. This needs the online checks.
+
+Popularity never vouches for pages that anyone can publish:
+
+- **services where anyone can publish** (Google Docs and Sites, GitHub
+  Pages, Firebase, Netlify, form builders, file sharing...): a hand-made
+  list, plus `data/shared_hosting.txt`, which `phishscan download` builds
+  from the private section of the [Public Suffix List](https://publicsuffix.org)
+  and from the training data: every domain with 10+ different phishing
+  subdomains (`duckdns.org`, `pages.dev`...) or 10+ phishing pages of its
+  own (link shorteners, link-in-bio pages);
+- **redirect links** that pass you on to another address
+  (`google.com/url?q=https://...`) are judged by where they lead.
+
+The model's own answer is always shown next to the final one.
+
+## The model
+
+A `HistGradientBoostingClassifier` (scikit-learn) on 21 lexical features
+of the URL. It is about 3 MB and trains in about two minutes.
+
+**Training data** (917,128 URLs), downloaded by `phishscan download`:
+
+| Source | URLs | Label |
+|---|---|---|
+| [faizann24 malicious-URL dataset](https://github.com/faizann24/Using-machine-learning-to-detect-malicious-URLs) (older) | ~410k | both |
+| [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (UCI, 2024) | ~230k | both |
+| [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) active phishing links | 150k | phishing |
+| [Tranco](https://tranco-list.eu) top 100k sites, as homepages | 100k | legitimate |
+| Real pages of popular sites, from their sitemaps (`src/phishscan/datasets/legit_urls.csv`) | 26,871 | legitimate |
+
+The last source matters: the public datasets' legitimate URLs are mostly
+bare homepages while their phishing URLs have paths, so a model trained on
+them alone learns "a URL with a path is phishing". The real pages, which
+count five times in training, fix most of that.
+
+**The model alone**, on 207,426 URLs from websites it never saw (the test
+set is split by domain, so no site appears in both training and testing):
+
+| | Old model (v0.1) | v1.0 |
+|---|---|---|
+| Accuracy | 85.8% | **92.0%** |
+| Currently active phishing caught | 68% | **88.7%** |
+| All phishing caught (recall) | — | 89.0% |
+| Legitimate URLs kept (recall) | — | 93.4% |
+| Real pages (https + path) kept | — | 90.3% |
+| Model file | 369 MB | **2.9 MB** |
+
+**The whole system** (model + the 7 checks, online), on 300 random URLs per
+group from those unseen websites. The phishing-list check was switched off
+for this test, as the phishing URLs come from one of those lists: this is
+the hardest case, phishing that no list knows yet.
+
+| Group | Model alone | Model + checks |
+|---|---|---|
+| Currently active phishing (Phishing.Database) | 91.3% | 91.3% |
+| Phishing from PhiUSIIL (2024) | 97.0% | 97.0% |
+| Real pages of popular sites | 95.0% | 95.7% |
+| Homepages of top sites | 97.0% | 97.0% |
+
+No phishing URL was turned into "Legitimate" by the checks. With the
+lists on, any URL they contain is caught as well.
+
+`models/model.json` records the scikit-learn version the model was made
+with; if it doesn't match, PhishScan asks you to run `phishscan train`
+instead of crashing. Every training run prints a sanity check on real
+pages and fakes and is logged to `reports/logs/`.
+
+[docs/MODEL_COMPARISON.md](docs/MODEL_COMPARISON.md) compares
+RandomForest, XGBoost, LightGBM and SVM.
+
+## Privacy
+
+- The page itself is never opened or downloaded.
+- The online checks send the **domain name** to your DNS resolver and
+  to rdap.org, and ask the site's server for its certificate. With a key,
+  the **URL** is sent to Google Safe Browsing. `--offline` (or
+  `PHISHSCAN_OFFLINE=1`) skips all of this.
+- The AI: with Ollama nothing leaves your computer; with Claude the URLs
+  and check results are sent to Anthropic.
+- The website listens only on 127.0.0.1, refuses requests for other host
+  names and posts from other websites, and its Settings form needs a
+  secret token.
+
+## Troubleshooting
+
+- **"running scripts is disabled"** (Windows): run
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+- **"Windows Smart App Control blocked one of its library files"**: right
+  after a restart Windows may not have checked the file online yet; wait a
+  minute and run the command again.
+- **"AI analysis failed: HTTP Error 500"**: Ollama couldn't load the model
+  (often right after a restart, or not enough graphics memory). Run the
+  command again, or try a smaller model.
+- **"The trained model can't be loaded"**: the model was made with another
+  scikit-learn version. Run `phishscan train`.
+- **"self-signed certificate in certificate chain"** during install:
+  antivirus HTTPS scanning or a company network; install on another
+  network.
+
+## For developers
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate             # Windows  (Linux/macOS: source .venv/bin/activate)
-pip install -e ".[dev]"            # installs the package + dependencies + pytest
-
-python -m phishscan.download_dataset   # fetches data/*.csv (~25MB)
-python -m phishscan.train_model        # trains models/model.pkl
-python -m phishscan.app                # starts the server
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m pytest                   # the tests
+phishscan download && phishscan train
 ```
 
-Then open **http://127.0.0.1:5000** in your browser.
+GitHub Actions runs the tests on Windows, Linux and macOS (Python 3.11
+and 3.13), tests both installers, and does a full download-train-scan run
+on Linux for every push. Pushing a `v*` tag publishes a GitHub release
+with the notes from [CHANGELOG.md](CHANGELOG.md).
 
-If `data/raw_urls.csv` / `data/top_domains.csv` are missing,
-`train_model` falls back to `CURATED_URLS` only (small, but keeps
-the pipeline runnable without a download).
-
-Run the tests with:
-
-```bash
-pytest
-```
-
-Current results (your numbers may vary slightly run-to-run):
-hold-out accuracy ~92%, 3-fold cross-validation ~92% (± 0.1%).
-
-## Project structure
+`scripts/build_legit_urls.py` rebuilds the real-pages dataset.
 
 ```
-phishing_url_detector/
-├── src/
-│   └── phishscan/        # all source code (Python package)
-│       ├── __init__.py
-│       ├── config.py             # central paths (data/, models/, reports/)
-│       ├── cli.py                # the `phishscan` command
-│       ├── predict.py            # loads the model, classifies a URL
-│       ├── investigate.py        # step-by-step checks (DNS, RDAP, certificate, lists)
-│       ├── lookalike.py          # catches imitations of famous domains
-│       ├── report_log.py         # saves run output to reports/logs/
-│       ├── report.py             # scan reports: reports/pdf/ + reports/json/
-│       ├── ai_analysis.py        # live AI analysis (Ollama or Claude)
-│       ├── app.py                # Flask app
-│       ├── feature_extraction.py # live lexical feature extractor
-│       ├── download_dataset.py   # fetches the training datasets into data/
-│       ├── train_model.py        # builds the dataset, trains, saves the model
-│       ├── compare_models.py     # model benchmark (RF / XGB / LGBM / SVM)
-│       ├── templates/index.html
-│       └── static/style.css
-├── tests/                        # pytest unit tests
-├── data/                         # downloaded datasets (git-ignored)
-├── models/                       # trained model.pkl (git-ignored)
-├── reports/
-│   ├── figures/                  # confusion matrices, feature importance, ROC
-│   ├── logs/                     # saved experiment output
-│   ├── pdf/                      # scan reports as PDF (git-ignored)
-│   └── json/                     # scan reports as JSON (git-ignored)
-├── docs/
-│   ├── MODEL_COMPARISON.md
-│   └── diagrams/                 # UML class / communication / classification diagrams
-├── install.ps1                   # one-command Windows installer
-├── uninstall.ps1                 # removes PhishScan (same as `phishscan uninstall`)
-├── install.sh                    # one-command Linux installer
-├── uninstall.sh                  # removes PhishScan on Linux
-├── pyproject.toml
-├── requirements.txt
-├── LICENSE                       # Apache License 2.0
-├── NOTICE
-└── README.md
+src/phishscan/
+├── cli.py                 the phishscan command
+├── app.py                 the local website (Flask)
+├── predict.py             loads the model, combines model + checks
+├── feature_extraction.py  the 21 URL features
+├── investigate.py         the 7 step-by-step checks
+├── lookalike.py           famous sites, lookalikes, trusted sites
+├── ai_analysis.py         AI explanation (Ollama or Claude)
+├── report.py              PDF + JSON reports
+├── settings.py            the .env file
+├── download_dataset.py    downloads the training data
+├── train_model.py         builds the dataset, trains, evaluates
+├── compare_models.py      model benchmark
+└── datasets/legit_urls.csv
 ```
 
 ## License
 
-Copyright 2026 Moatasem Morsy.
-
-Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE)
-for third-party data attributions.
+Copyright 2026 Moatasem Morsy. Licensed under the
+[Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for the
+datasets and services PhishScan uses and their licenses.
