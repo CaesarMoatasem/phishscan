@@ -1,0 +1,109 @@
+# Runs the tests and both installers on Windows, Linux and macOS
+# for every push and pull request.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install PhishScan and pytest
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest
+      - name: Run the tests
+        run: python -m pytest -v
+
+  install-linux-mac:
+    name: Installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install with install.sh
+        run: ./install.sh --skip-training --yes
+      - name: The phishscan command works
+        run: |
+          ~/.local/bin/phishscan --version
+          ~/.local/bin/phishscan config
+          test -f ~/PhishScan/.env
+      - name: Uninstall
+        run: |
+          ~/.local/bin/phishscan uninstall --yes
+          test ! -d ~/PhishScan
+          test ! -e ~/.local/bin/phishscan
+
+  install-windows:
+    name: Installer (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install with install.ps1
+        shell: pwsh
+        run: ./install.ps1 -SkipTraining -SkipProfile
+      - name: PhishScan runs
+        shell: pwsh
+        run: |
+          & "$HOME\PhishScan\.venv\Scripts\python.exe" -m phishscan --version
+          & "$HOME\PhishScan\.venv\Scripts\python.exe" -m phishscan config
+          if (-not (Test-Path "$HOME\PhishScan\.env")) { throw ".env was not created" }
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          & "$HOME\PhishScan\uninstall.ps1" -Force
+          if (Test-Path "$HOME\PhishScan") { throw "install folder still there" }
+
+  end-to-end:
+    name: Download, train and scan (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install, download the datasets and train
+        run: ./install.sh --yes
+      - name: Scan real and fake URLs (offline checks)
+        run: |
+          set +e
+          ~/.local/bin/phishscan https://github.com/login --no-ai --no-report --offline
+          [ $? -eq 0 ] || { echo "github.com/login should be legitimate"; exit 1; }
+          ~/.local/bin/phishscan https://www.ydoutube.com --no-ai --no-report --offline
+          [ $? -eq 1 ] || { echo "ydoutube.com should be phishing"; exit 1; }
+          ~/.local/bin/phishscan http://paypal-secure-login.verify-account.com/update --no-ai --offline
+          [ $? -eq 1 ] || { echo "the PayPal lookalike should be phishing"; exit 1; }
+          ls ~/PhishScan/reports/pdf/*.pdf
+      - name: Keep the training log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-log
+          path: ~/PhishScan/reports/logs/
