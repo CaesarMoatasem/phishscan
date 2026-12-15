@@ -14,4 +14,4 @@
 
 """PhishScan: phishing URL detection with a lexical-feature ML classifier and a Flask UI."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

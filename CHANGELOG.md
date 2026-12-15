@@ -4,7 +4,7 @@ All notable changes to PhishScan. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-15
 
 ### Added
 
@@ -26,11 +26,15 @@ uses [Semantic Versioning](https://semver.org/).
   settings. The cloned folder can be deleted after installing.
 - Clearer `phishscan help`, grouped into commands and options.
 - `phishscan models` suggests `phishscan config set` to change defaults.
-
 - When a check decides the verdict, a label (`Trusted site`, `Established
   site`, `Imitates a famous site`, `On a phishing list`) is shown instead
   of a fixed percentage, in the terminal, on the website and in reports.
   The JSON report has it in `label`, with `confidence` set to `null`.
+
+### Fixed
+
+- The `.env` file with your API keys is made readable by you only on every
+  install; a file moved from an older install kept its old permissions.
 
 ## [1.0.0] - 2026-12-15
 
@@ -103,5 +107,6 @@ The first stable release.
 
 - First version: a RandomForest on lexical URL features with a Flask page.
 
+[1.1.0]: https://github.com/CaesarMoatasem/phishscan/releases/tag/v1.1.0
 [1.0.0]: https://github.com/CaesarMoatasem/phishscan/releases/tag/v1.0.0
 [0.1.0]: https://github.com/CaesarMoatasem/phishscan/tree/1c896ce5413f6bb881bd1c9a4de63c1ba60c45d9
