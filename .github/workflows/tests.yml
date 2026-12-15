@@ -20,6 +20,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.13"]
+        # GitHub has few macOS runners; one Python version there is enough
+        # (the macOS installer job below covers the rest).
+        exclude:
+          - os: macos-latest
+            python: "3.11"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

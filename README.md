@@ -336,8 +336,8 @@ python -m pytest                   # the tests
 phishscan download && phishscan train
 ```
 
-GitHub Actions runs the tests on Windows, Linux and macOS (Python 3.11
-and 3.13), tests both installers, and does a full download-train-scan run
+GitHub Actions runs the tests on Windows and Linux (Python 3.11 and 3.13)
+and macOS (Python 3.13), tests both installers, and does a full download-train-scan run
 on Linux for every push. Pushing a `v*` tag publishes a GitHub release
 with the notes from [CHANGELOG.md](CHANGELOG.md).
 
